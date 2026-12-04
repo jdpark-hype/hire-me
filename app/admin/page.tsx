@@ -1,0 +1,132 @@
+'use client';
+
+import { useState } from 'react';
+
+type Row = {
+  id: string;
+  started_at: string | null;
+  updated_at: string;
+  turns: number;
+  done: boolean;
+  covered: string[];
+  job: string | null;
+  years: number | null;
+  company_type: string | null;
+  target_role: string | null;
+  confidential: boolean | null;
+  facts: Record<string, unknown>;
+  profile: Record<string, unknown>;
+  msgs: { role: string; content: string; at?: string | null }[];
+  model: string | null;
+};
+
+function download(name: string, text: string, type: string) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function csvCell(v: unknown): string {
+  let t = v === null || v === undefined ? '' : String(v);
+  if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; // 스프레드시트 수식 실행 방지
+  return '"' + t.replace(/"/g, '""') + '"';
+}
+
+export default function Admin() {
+  const [key, setKey] = useState('');
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [msg, setMsg] = useState('');
+
+  async function load(e: React.FormEvent) {
+    e.preventDefault();
+    setMsg('불러오는 중이에요.');
+    try {
+      const res = await fetch('/api/admin/export', { headers: { 'x-admin-key': key } });
+      if (res.status === 403) return setMsg('운영자 키가 맞지 않아요.');
+      if (res.status === 503) return setMsg('데이터베이스가 연결되어 있지 않아요. SUPABASE 환경 변수를 확인해 주세요.');
+      if (!res.ok) return setMsg('불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+      setRows((await res.json()).sessions as Row[]);
+      setMsg('');
+    } catch {
+      setMsg('불러오지 못했어요. 연결을 확인해 주세요.');
+    }
+  }
+
+  const n = rows?.length ?? 0;
+  const done = rows?.filter((r) => r.done).length ?? 0;
+  const avg = n ? (rows!.reduce((a, r) => a + r.turns, 0) / n).toFixed(1) : '0';
+  const stamp = new Date().toISOString().slice(0, 10);
+
+  function csv() {
+    if (!rows) return;
+    const cols = ['id', 'started_at', 'updated_at', 'turns', 'done', 'covered', 'job', 'years', 'level', 'industry', 'company_type', 'target_role', 'target_company', 'location', 'work_mode', 'timing', 'comp', 'confidential', 'model', 'headline'];
+    const lines = [cols.join(',')];
+    for (const r of rows) {
+      const f = r.facts || {};
+      const v: Record<string, unknown> = { ...f, ...r, covered: (r.covered || []).join('|'), headline: r.profile?.headline };
+      lines.push(cols.map((c) => csvCell(v[c])).join(','));
+    }
+    download(`james-sessions-${stamp}.csv`, '﻿' + lines.join('\n'), 'text/csv;charset=utf-8');
+  }
+
+  return (
+    <div className="doc">
+      <h1>제임스 운영자 화면</h1>
+      <form onSubmit={load} className="actions">
+        <label htmlFor="admin-key">운영자 키</label>
+        <input id="admin-key" type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" />
+        <button type="submit" className="send" disabled={!key}>기록 불러오기</button>
+        <span role="status">{msg}</span>
+      </form>
+
+      {rows && (
+        <>
+          <p>
+            저장에 동의한 대화 {n}건, 여섯 주제 완료 {done}건({n ? Math.round((done / n) * 100) : 0}%), 대화당 평균 {avg}턴
+          </p>
+          <div className="actions">
+            <button type="button" className="ghost" onClick={() => download(`james-sessions-${stamp}.json`, JSON.stringify(rows, null, 2), 'application/json')}>
+              전체 JSON 내려받기
+            </button>
+            <button type="button" className="ghost" onClick={csv}>요약 CSV 내려받기</button>
+          </div>
+          {n === 0 ? (
+            <p className="empty">아직 저장된 대화가 없어요.</p>
+          ) : (
+            <div className="tablewrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>마지막 대화</th><th>턴</th><th>완료</th><th>직무</th><th>연차</th><th>회사 유형</th><th>희망 역할</th><th>비공개 구직</th><th>한 줄 소개와 대화</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.id}>
+                      <td>{new Date(r.updated_at).toLocaleString('ko-KR')}</td>
+                      <td>{r.turns}</td>
+                      <td>{r.done ? '완료' : `${r.covered?.length ?? 0}/6`}</td>
+                      <td>{r.job ?? ''}</td>
+                      <td>{r.years ?? ''}</td>
+                      <td>{r.company_type ?? ''}</td>
+                      <td>{r.target_role ?? ''}</td>
+                      <td>{r.confidential === null ? '' : r.confidential ? '예' : '아니요'}</td>
+                      <td className="wide">
+                        <details className="transcript">
+                          <summary>{typeof r.profile?.headline === 'string' && r.profile.headline ? r.profile.headline : '대화 보기'}</summary>
+                          <pre>{(r.msgs || []).map((m) => `${m.role === 'user' ? '사용자' : '제임스'}: ${m.content}`).join('\n\n')}</pre>
+                        </details>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

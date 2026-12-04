@@ -1,0 +1,458 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { GREETING, TOPICS, parseProfile, strList, visible, type Msg, type Profile } from '@/lib/prompt';
+
+type Consent = 'save' | 'local' | null;
+type Saved = {
+  v: 1;
+  sid: string;
+  token: string;
+  startedAt: string;
+  consent: Consent;
+  consentAt: string | null;
+  msgs: Msg[];
+  profile: Profile | null;
+  savedSids: string[];
+};
+type SaveState = 'ok' | 'local' | 'fail';
+
+const KEY = 'james-app-v1';
+const LISTS: { k: string; label: string }[] = [
+  { k: 'strengths', label: '강점' },
+  { k: 'achievements', label: '대표 성과' },
+  { k: 'next', label: '원하는 다음 자리' },
+  { k: 'conditions', label: '조건' },
+  { k: 'avoid', label: '피하고 싶은 것' },
+  { k: 'open', label: '아직 확인하지 못한 것' },
+];
+const ERRORS: Record<string, string> = {
+  slow_down: '요청이 많아 잠시 쉬어야 해요. 조금 뒤에 다시 보내 주세요.',
+  daily_cap: '오늘 받을 수 있는 대화가 모두 찼어요. 내일 다시 찾아와 주세요.',
+  too_long: '대화가 너무 길어졌어요. 처음부터 다시를 눌러 새로 시작해 주세요.',
+  forbidden: '이 대화는 다른 브라우저에서 시작된 기록이에요. 처음부터 다시를 눌러 주세요.',
+  not_configured: '서버 설정이 끝나지 않았어요. 운영자에게 알려 주세요.',
+};
+
+function uuid(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  }
+}
+function fresh(prev?: Saved): Saved {
+  return {
+    v: 1,
+    sid: uuid(),
+    token: prev?.token ?? uuid() + uuid(),
+    startedAt: new Date().toISOString(),
+    consent: prev?.consent ?? null,
+    consentAt: prev?.consentAt ?? null,
+    msgs: [],
+    profile: null,
+    savedSids: prev?.savedSids ?? [],
+  };
+}
+function str(v: unknown): string {
+  return typeof v === 'string' ? v.trim() : '';
+}
+
+export default function Page() {
+  const [s, setS] = useState<Saved | null>(null);
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [streaming, setStreaming] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+  const [saveState, setSaveState] = useState<SaveState>('local');
+  const [view, setView] = useState<'chat' | 'profile'>('chat');
+  const [copyMsg, setCopyMsg] = useState('');
+  const [armed, setArmed] = useState<'reset' | 'wipe' | null>(null);
+  const [canListen, setCanListen] = useState(false);
+  const [canSpeak, setCanSpeak] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [voiceOn, setVoiceOn] = useState(false);
+
+  const logRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const recRef = useRef<any>(null);
+  const baseRef = useRef('');
+  const armTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // 저장된 대화 불러오기 (이 브라우저에만 있는 사본)
+  useEffect(() => {
+    let loaded: Saved | null = null;
+    try {
+      const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (raw && raw.v === 1 && typeof raw.sid === 'string' && Array.isArray(raw.msgs)) loaded = raw as Saved;
+    } catch {}
+    const init = loaded ?? fresh();
+    setS(init);
+    setSaveState(init.consent === 'save' ? 'ok' : 'local');
+    const w = window as any;
+    setCanListen(!!(w.SpeechRecognition || w.webkitSpeechRecognition));
+    setCanSpeak('speechSynthesis' in window);
+  }, []);
+
+  const commit = useCallback((next: Saved) => {
+    setS(next);
+    try {
+      localStorage.setItem(KEY, JSON.stringify(next));
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    const el = logRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [s?.msgs.length, streaming, notice]);
+
+  const grow = () => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 140) + 'px';
+  };
+  useEffect(grow, [input]);
+
+  function speak(text: string) {
+    if (!voiceOn || !canSpeak) return;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'ko-KR';
+      window.speechSynthesis.speak(u);
+    } catch {}
+  }
+
+  async function send(raw: string) {
+    const textIn = raw.trim();
+    if (!s || busy || !textIn) return;
+    stopListening();
+    setBusy(true);
+    setNotice('');
+    setInput('');
+    const withUser: Saved = { ...s, msgs: [...s.msgs, { role: 'user', content: textIn, at: new Date().toISOString() }] };
+    commit(withUser);
+    setStreaming('');
+    const rollback = (code?: string) => {
+      commit(s);
+      setInput(textIn);
+      setNotice((code && ERRORS[code]) || '답을 받지 못했어요. 연결을 확인하고 다시 보내 주세요.');
+    };
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sid: withUser.sid,
+          token: withUser.token,
+          consent: withUser.consent === 'save',
+          consentAt: withUser.consentAt,
+          startedAt: withUser.startedAt,
+          messages: withUser.msgs,
+          profile: withUser.profile ?? {},
+        }),
+      });
+      if (!res.ok || !res.body) {
+        let code: string | undefined;
+        try {
+          code = (await res.json()).error;
+        } catch {}
+        rollback(code);
+        return;
+      }
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let full = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        full += dec.decode(value, { stream: true });
+        setStreaming(visible(full));
+      }
+      full += dec.decode();
+      const reply = visible(full) || '죄송해요, 방금 답을 만들지 못했어요. 한 번만 다시 말씀해 주시겠어요?';
+      const profile = parseProfile(full) ?? withUser.profile;
+      const saved = full.includes('<<<SAVED:1>>>');
+      const next: Saved = {
+        ...withUser,
+        msgs: [...withUser.msgs, { role: 'assistant', content: reply, at: new Date().toISOString() }],
+        profile,
+        savedSids: saved && !withUser.savedSids.includes(withUser.sid) ? [...withUser.savedSids, withUser.sid] : withUser.savedSids,
+      };
+      commit(next);
+      if (withUser.consent === 'save') setSaveState(saved ? 'ok' : 'fail');
+      speak(reply);
+    } catch {
+      rollback();
+    } finally {
+      setStreaming(null);
+      setBusy(false);
+    }
+  }
+
+  function choose(c: 'save' | 'local') {
+    if (!s) return;
+    commit({ ...s, consent: c, consentAt: c === 'save' ? new Date().toISOString() : null });
+    setSaveState(c === 'save' ? 'ok' : 'local');
+    setTimeout(() => inputRef.current?.focus(), 0);
+  }
+
+  function arm(kind: 'reset' | 'wipe'): boolean {
+    if (armed === kind) {
+      if (armTimer.current) clearTimeout(armTimer.current);
+      setArmed(null);
+      return true;
+    }
+    setArmed(kind);
+    if (armTimer.current) clearTimeout(armTimer.current);
+    armTimer.current = setTimeout(() => setArmed(null), 4000);
+    return false;
+  }
+  function reset() {
+    if (!s || busy || !arm('reset')) return;
+    commit(fresh(s));
+    setNotice('');
+  }
+  async function wipe() {
+    if (!s || busy || !arm('wipe')) return;
+    try {
+      if (s.savedSids.length) {
+        const res = await fetch('/api/session', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sids: s.savedSids, token: s.token }),
+        });
+        if (!res.ok) throw new Error('failed');
+      }
+      commit({ ...fresh(), token: s.token });
+      setSaveState('local');
+      setNotice('저장된 기록을 지웠어요. 다시 시작하려면 저장 여부를 골라 주세요.');
+    } catch {
+      setNotice('기록을 지우지 못했어요. 연결을 확인하고 다시 눌러 주세요.');
+    }
+  }
+
+  function stopListening() {
+    try {
+      recRef.current?.stop();
+    } catch {}
+  }
+  function toggleMic() {
+    if (listening) return stopListening();
+    const w = window as any;
+    const Rec = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!Rec) return;
+    try {
+      window.speechSynthesis?.cancel();
+      const rec = new Rec();
+      rec.lang = 'ko-KR';
+      rec.interimResults = true;
+      rec.continuous = true;
+      baseRef.current = input ? input.replace(/\s*$/, ' ') : '';
+      rec.onresult = (e: any) => {
+        let fin = '';
+        let interim = '';
+        for (let i = 0; i < e.results.length; i++) {
+          if (e.results[i].isFinal) fin += e.results[i][0].transcript;
+          else interim += e.results[i][0].transcript;
+        }
+        setInput(baseRef.current + fin + interim);
+      };
+      rec.onend = () => setListening(false);
+      rec.onerror = (e: any) => {
+        setListening(false);
+        if (e?.error === 'not-allowed') setNotice('마이크 사용이 막혀 있어요. 브라우저 주소창에서 마이크를 허용해 주세요.');
+      };
+      recRef.current = rec;
+      rec.start();
+      setListening(true);
+    } catch {
+      setListening(false);
+    }
+  }
+
+  function copyProfile() {
+    const p = s?.profile || {};
+    const out: string[] = [];
+    if (str(p.headline)) out.push(str(p.headline));
+    if (str(p.summary)) out.push(str(p.summary));
+    for (const { k, label } of LISTS) {
+      const a = strList(p[k]);
+      if (a.length) out.push(`\n[${label}]\n` + a.map((x) => '- ' + x).join('\n'));
+    }
+    const text = out.join('\n');
+    if (!text) return setCopyMsg('아직 복사할 내용이 없어요.');
+    navigator.clipboard.writeText(text).then(
+      () => setCopyMsg('복사했어요.'),
+      () => setCopyMsg('복사하지 못했어요. 프로필을 직접 선택해 복사해 주세요.'),
+    );
+  }
+
+  const p = s?.profile || {};
+  const covered = strList(p.covered).filter((k) => TOPICS.some((t) => t.k === k));
+  const chosen = s?.consent === 'save' || s?.consent === 'local';
+  const saveText =
+    saveState === 'ok'
+      ? '저장에 동의하셨어요. 대화가 운영자에게 저장돼요.'
+      : saveState === 'fail'
+        ? '지금은 서버에 저장되지 않고 있어요. 대화는 이 브라우저에만 남아요.'
+        : '대화는 운영자에게 저장되지 않고 이 브라우저에만 남아요.';
+
+  return (
+    <div className="app" data-view={view}>
+      <header className="top">
+        <div className="brand">
+          <h1>제임스</h1>
+          <span>이력서 대신 대화로 시작하는 커리어 에이전트</span>
+        </div>
+        <div className="tabs" role="group" aria-label="화면 전환">
+          <button type="button" aria-pressed={view === 'chat'} onClick={() => setView('chat')}>대화</button>
+          <button type="button" aria-pressed={view === 'profile'} onClick={() => setView('profile')}>프로필</button>
+        </div>
+        {s?.consent === 'save' && (
+          <button type="button" className="ghost" onClick={wipe}>
+            {armed === 'wipe' ? '저장된 기록을 모두 지울까요? 한 번 더 누르세요' : '내 기록 삭제'}
+          </button>
+        )}
+        <button type="button" className="ghost" onClick={reset}>
+          {armed === 'reset' ? '대화를 지울까요? 한 번 더 누르세요' : '처음부터 다시'}
+        </button>
+      </header>
+
+      <main className="split">
+        <section className="chat" aria-label="제임스와의 대화">
+          <ul className="topics" aria-label="제임스가 파악한 주제">
+            {TOPICS.map((t) => (
+              <li key={t.k} className={covered.includes(t.k) ? 'on' : undefined}>{t.label}</li>
+            ))}
+          </ul>
+          <div className="log" ref={logRef} aria-live="polite">
+            <div className="msg a"><span className="who">제임스</span>{GREETING}</div>
+            {s?.msgs.map((m, i) => (
+              <div key={i} className={'msg ' + (m.role === 'user' ? 'u' : 'a')}>
+                {m.role !== 'user' && <span className="who">제임스</span>}
+                {m.content}
+              </div>
+            ))}
+            {streaming !== null && (
+              <div className={'msg a' + (streaming ? '' : ' wait')}>
+                <span className="who">제임스</span>
+                {streaming || '생각하고 있어요…'}
+              </div>
+            )}
+            {notice && <div className="notice" role="status">{notice}</div>}
+          </div>
+          <form
+            className="composer"
+            onSubmit={(e) => {
+              e.preventDefault();
+              send(input);
+            }}
+          >
+            {s && !chosen && (
+              <div className="consent">
+                <strong>시작하기 전에 대화 저장 여부를 골라 주세요</strong>
+                <p>
+                  저장에 동의하면 대화 내용과 정리된 프로필이 운영자에게 저장되고, 서비스 개선과 분석에 쓰여요. 이름이나 연락처는
+                  받지 않아요. 주민등록번호, 연락처, 계좌 같은 정보는 적지 말아 주세요. 저장한 기록은 위쪽의 내 기록 삭제로 언제든
+                  지울 수 있어요. 어느 쪽을 고르든 답변을 만들기 위해 대화가 AI 모델 제공사(Anthropic)로 전달돼요. 자세한 내용은{' '}
+                  <Link href="/privacy">개인정보 처리 안내</Link>에 있어요.
+                </p>
+                <div className="consent-btns">
+                  <button type="button" className="send" onClick={() => choose('save')}>동의하고 시작</button>
+                  <button type="button" className="ghost" onClick={() => choose('local')}>저장하지 않고 써보기</button>
+                </div>
+              </div>
+            )}
+            {chosen && (
+              <>
+                <div className="row">
+                  <textarea
+                    id="input"
+                    ref={inputRef}
+                    rows={1}
+                    value={input}
+                    maxLength={4000}
+                    placeholder="예: 핀테크 회사에서 5년째 PO로 일하고 있어요"
+                    aria-label="제임스에게 보낼 말"
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                        e.preventDefault();
+                        send(input);
+                      }
+                    }}
+                  />
+                  {canListen && (
+                    <button type="button" className={'mic' + (listening ? ' live' : '')} onClick={toggleMic}>
+                      {listening ? '듣는 중 · 멈추기' : '말로 하기'}
+                    </button>
+                  )}
+                  <button type="submit" className="send" disabled={busy || !input.trim()}>보내기</button>
+                </div>
+                <div className="hint">
+                  <span>Enter로 보내고, Shift+Enter로 줄을 바꿔요.</span>
+                  {canSpeak && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        id="voice"
+                        checked={voiceOn}
+                        onChange={(e) => {
+                          setVoiceOn(e.target.checked);
+                          if (!e.target.checked) window.speechSynthesis.cancel();
+                        }}
+                      />{' '}
+                      제임스 답변을 소리로 듣기
+                    </label>
+                  )}
+                  <span>{saveText}</span>
+                </div>
+              </>
+            )}
+          </form>
+        </section>
+
+        <aside className="profile" aria-label="제임스가 정리한 커리어 프로필">
+          <div className="card">
+            <div>
+              <div className="eyebrow">
+                제임스가 정리한 커리어 프로필 · {p.done === true ? '여섯 주제 모두 파악' : `6개 주제 중 ${covered.length}개 파악`}
+              </div>
+              <h2 className={str(p.headline) ? undefined : 'empty'}>
+                {str(p.headline) || '이야기를 시작하면 여기에 한 줄 소개가 생겨요'}
+              </h2>
+            </div>
+            <p className={str(p.summary) ? undefined : 'empty'}>
+              {str(p.summary) || '말씀하신 내용만 적어요. 제임스가 짐작한 내용은 넣지 않아요.'}
+            </p>
+            {LISTS.map(({ k, label }) => {
+              const items = strList(p[k]);
+              if (k === 'open' && !items.length) return null;
+              return (
+                <div key={k} className={'sec' + (k === 'open' ? ' open' : '')}>
+                  <h3>{label}</h3>
+                  {items.length ? (
+                    <ul>{items.map((x, i) => <li key={i}>{x}</li>)}</ul>
+                  ) : (
+                    <div className="empty">아직 이야기 전이에요</div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <div className="actions">
+            <button type="button" className="send" onClick={copyProfile}>프로필 복사</button>
+            <span role="status">{copyMsg}</span>
+          </div>
+        </aside>
+      </main>
+    </div>
+  );
+}
