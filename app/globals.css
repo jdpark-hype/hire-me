@@ -1,6 +1,6 @@
 /* 레이아웃: 왼쪽은 대화, 오른쪽은 대화에 따라 채워지는 한 장짜리 프로필. 좁은 화면에서는 탭으로 전환. */
 :root{--bg:#F4F6FA;--surface:#FFFFFF;--ink:#17202E;--muted:#5F6B7A;--line:#E0E5EC;--accent:#1F6FEB;--accent-soft:#E6F0FF;--warn:#B4540A;
---display:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;--body:var(--display)}
+--display:"Wanted Sans Variable","Wanted Sans",-apple-system,BlinkMacSystemFont,system-ui,"Segoe UI","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;--body:var(--display)}
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0F131A;--surface:#171C25;--ink:#E9EDF3;--muted:#98A2B3;--line:#2A313D;--accent:#5B9DFF;--accent-soft:#16263F;--warn:#F0A868}}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
