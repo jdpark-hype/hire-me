@@ -379,7 +379,7 @@ export default function Page() {
                     rows={1}
                     value={input}
                     maxLength={4000}
-                    placeholder="예: 핀테크 회사에서 5년째 PO로 일하고 있어요"
+                    placeholder="예: 핀테크에서 5년째 PO예요"
                     aria-label="제임스에게 보낼 말"
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={(e) => {
@@ -390,14 +390,29 @@ export default function Page() {
                     }}
                   />
                   {canListen && (
-                    <button type="button" className={'mic' + (listening ? ' live' : '')} onClick={toggleMic}>
-                      {listening ? '듣는 중 · 멈추기' : '말로 하기'}
+                    <button
+                      type="button"
+                      className={'mic' + (listening ? ' live' : '')}
+                      onClick={toggleMic}
+                      aria-pressed={listening}
+                    >
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        {listening ? (
+                          <rect x="7" y="7" width="10" height="10" rx="2" />
+                        ) : (
+                          <>
+                            <rect x="9" y="3" width="6" height="11" rx="3" />
+                            <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+                          </>
+                        )}
+                      </svg>
+                      <span className="mic-label">{listening ? '듣는 중 · 멈추기' : '말로 하기'}</span>
                     </button>
                   )}
                   <button type="submit" className="send" disabled={busy || !input.trim()}>보내기</button>
                 </div>
                 <div className="hint">
-                  <span>Enter로 보내고, Shift+Enter로 줄을 바꿔요.</span>
+                  <span className="keys">Enter로 보내고, Shift+Enter로 줄을 바꿔요.</span>
                   {canSpeak && (
                     <label>
                       <input

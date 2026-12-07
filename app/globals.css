@@ -68,6 +68,26 @@ ul.topics{display:flex;flex-wrap:wrap;gap:6px;padding:12px 20px;margin:0;border-
   .app[data-view="chat"] .profile,.app[data-view="profile"] .chat{display:none}
   .brand span{display:none}
 }
+.mic svg{display:none}
+@media (max-width:600px){
+  .top{padding:10px 16px;gap:8px;padding-top:max(10px,env(safe-area-inset-top))}
+  .brand h1{font-size:20px}
+  .ghost{padding:6px 10px}
+  ul.topics{flex-wrap:nowrap;overflow-x:auto;padding:10px 16px;scrollbar-width:none}
+  ul.topics::-webkit-scrollbar{display:none}
+  .topics li{flex:none}
+  .log{padding:16px}
+  .msg{max-width:92%}
+  .composer{padding:10px 16px max(12px,env(safe-area-inset-bottom))}
+  .row textarea{font-size:16px}
+  .mic{width:46px;padding:0;display:grid;place-items:center}
+  .mic .mic-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .mic svg{display:block}
+  .send{padding:0 14px}
+  .hint .keys{display:none}
+  .consent{padding:12px 14px}
+  .profile{padding:16px}
+}
 
 /* 문서형 페이지(/privacy, /admin) */
 .doc{max-width:860px;margin:0 auto;padding:32px 20px 64px;display:grid;gap:16px}
