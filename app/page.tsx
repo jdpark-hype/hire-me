@@ -379,7 +379,7 @@ export default function Page() {
                     rows={1}
                     value={input}
                     maxLength={4000}
-                    placeholder="예: 핀테크에서 5년째 PO예요"
+                    placeholder="예: 핀테크 5년차 PO예요"
                     aria-label="제임스에게 보낼 말"
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={(e) => {

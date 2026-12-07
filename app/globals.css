@@ -79,11 +79,12 @@ ul.topics{display:flex;flex-wrap:wrap;gap:6px;padding:12px 20px;margin:0;border-
   .log{padding:16px}
   .msg{max-width:92%}
   .composer{padding:10px 16px max(12px,env(safe-area-inset-bottom))}
-  .row textarea{font-size:16px}
+  .row textarea{font-size:16px;padding:11px 12px}
+  .row textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .mic{width:46px;padding:0;display:grid;place-items:center}
   .mic .mic-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
   .mic svg{display:block}
-  .send{padding:0 14px}
+  .send{padding:0 12px}
   .hint .keys{display:none}
   .consent{padding:12px 14px}
   .profile{padding:16px}
