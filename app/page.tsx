@@ -311,10 +311,6 @@ export default function Page() {
           <h1>제임스</h1>
           <span>이력서 대신 대화로 시작하는 커리어 에이전트</span>
         </div>
-        <div className="tabs" role="group" aria-label="화면 전환">
-          <button type="button" aria-pressed={view === 'chat'} onClick={() => setView('chat')}>대화</button>
-          <button type="button" aria-pressed={view === 'profile'} onClick={() => setView('profile')}>프로필</button>
-        </div>
         {s?.consent === 'save' && (
           <button type="button" className="ghost" onClick={wipe}>
             {armed === 'wipe' ? '저장된 기록을 모두 지울까요? 한 번 더 누르세요' : '내 기록 삭제'}
@@ -332,6 +328,16 @@ export default function Page() {
               <li key={t.k} className={covered.includes(t.k) ? 'on' : undefined}>{t.label}</li>
             ))}
           </ul>
+          <button type="button" className="peek" onClick={() => setView('profile')}>
+            <span className="peek-text">
+              <strong>내 커리어 프로필</strong>
+              <span>{p.done === true ? '여섯 주제 모두 정리됐어요' : `6개 주제 중 ${covered.length}개 정리됐어요`}</span>
+            </span>
+            <span className="peek-go">프로필 보기 ›</span>
+            <span className="peek-bar" aria-hidden="true">
+              <i style={{ width: `${p.done === true ? 100 : Math.round((covered.length / 6) * 100)}%` }} />
+            </span>
+          </button>
           <div className="log" ref={logRef} aria-live="polite">
             <div className="msg a"><span className="who">제임스</span>{GREETING}</div>
             {s?.msgs.map((m, i) => (
@@ -435,6 +441,7 @@ export default function Page() {
         </section>
 
         <aside className="profile" aria-label="제임스가 정리한 커리어 프로필">
+          <button type="button" className="back" onClick={() => setView('chat')}>‹ 대화로 돌아가기</button>
           <div className="card">
             <div>
               <div className="eyebrow">
