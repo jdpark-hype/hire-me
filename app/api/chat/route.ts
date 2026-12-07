@@ -51,6 +51,8 @@ export async function POST(req: Request) {
     if (s.length <= 8000) profileJson = s;
   } catch {}
 
+  const resume = typeof body?.resume === 'string' ? body.resume.trim().slice(0, 6000) : '';
+
   const supa = db();
   const wantsSave = body?.consent === true;
   let canSave = wantsSave && !!supa;
@@ -75,7 +77,12 @@ export async function POST(req: Request) {
     max_tokens: 1500,
     system: SYSTEM,
     messages: [
-      { role: 'user', content: `현재까지 정리된 프로필(JSON): ${profileJson}\n\n이제 대화를 시작합니다.` },
+      {
+        role: 'user',
+        content:
+          (resume ? `사용자가 올린 이력서 요약(자료):\n<resume>\n${resume}\n</resume>\n\n` : '') +
+          `현재까지 정리된 프로필(JSON): ${profileJson}\n\n이제 대화를 시작합니다.`,
+      },
       { role: 'assistant', content: GREETING },
       ...msgs.map((m) => ({ role: m.role, content: m.content })),
     ],
@@ -111,7 +118,7 @@ export async function POST(req: Request) {
               target_role: text(facts.target_role),
               confidential: typeof facts.confidential === 'boolean' ? facts.confidential : null,
               facts,
-              profile: p,
+              profile: resume ? { ...p, resume_summary: resume } : p,
               msgs: all,
               model,
             },

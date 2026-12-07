@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { GREETING, TOPICS, parseProfile, strList, visible, type Msg, type Profile } from '@/lib/prompt';
+import { EXAMPLES, GREETING, TOPICS, parseProfile, strList, visible, type Msg, type Profile } from '@/lib/prompt';
 
 type Consent = 'save' | 'local' | null;
 type Saved = {
@@ -15,6 +15,8 @@ type Saved = {
   msgs: Msg[];
   profile: Profile | null;
   savedSids: string[];
+  resume?: string | null;
+  resumeStep?: 'ask' | 'done';
 };
 type SaveState = 'ok' | 'local' | 'fail';
 
@@ -33,6 +35,10 @@ const ERRORS: Record<string, string> = {
   too_long: '대화가 너무 길어졌어요. 처음부터 다시를 눌러 새로 시작해 주세요.',
   forbidden: '이 대화는 다른 브라우저에서 시작된 기록이에요. 처음부터 다시를 눌러 주세요.',
   not_configured: '서버 설정이 끝나지 않았어요. 운영자에게 알려 주세요.',
+  too_big: '파일이 3MB를 넘어요. 더 작은 PDF로 올리거나 이력서 없이 시작해 주세요.',
+  not_pdf: 'PDF 파일만 읽을 수 있어요. PDF로 저장해서 다시 올려 주세요.',
+  not_resume: '이력서로 보이지 않는 파일이에요. 다른 파일을 올리거나 이력서 없이 시작해 주세요.',
+  read_failed: '이력서를 읽지 못했어요. 다시 올리거나 이력서 없이 시작해 주세요.',
 };
 
 function uuid(): string {
@@ -57,6 +63,8 @@ function fresh(prev?: Saved): Saved {
     msgs: [],
     profile: null,
     savedSids: prev?.savedSids ?? [],
+    resume: null,
+    resumeStep: 'ask',
   };
 }
 function str(v: unknown): string {
@@ -77,6 +85,8 @@ export default function Page() {
   const [canSpeak, setCanSpeak] = useState(false);
   const [listening, setListening] = useState(false);
   const [voiceOn, setVoiceOn] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -129,18 +139,19 @@ export default function Page() {
     } catch {}
   }
 
-  async function send(raw: string) {
+  async function send(raw: string, base?: Saved) {
     const textIn = raw.trim();
-    if (!s || busy || !textIn) return;
+    const cur = base ?? s;
+    if (!cur || busy || !textIn) return;
     stopListening();
     setBusy(true);
     setNotice('');
     setInput('');
-    const withUser: Saved = { ...s, msgs: [...s.msgs, { role: 'user', content: textIn, at: new Date().toISOString() }] };
+    const withUser: Saved = { ...cur, resumeStep: 'done', msgs: [...cur.msgs, { role: 'user', content: textIn, at: new Date().toISOString() }] };
     commit(withUser);
     setStreaming('');
     const rollback = (code?: string) => {
-      commit(s);
+      commit(cur);
       setInput(textIn);
       setNotice((code && ERRORS[code]) || '답을 받지 못했어요. 연결을 확인하고 다시 보내 주세요.');
     };
@@ -156,6 +167,7 @@ export default function Page() {
           startedAt: withUser.startedAt,
           messages: withUser.msgs,
           profile: withUser.profile ?? {},
+          resume: withUser.resume ?? null,
         }),
       });
       if (!res.ok || !res.body) {
@@ -194,6 +206,36 @@ export default function Page() {
       setStreaming(null);
       setBusy(false);
     }
+  }
+
+  async function uploadResume(file: File | undefined) {
+    if (!s || !file || uploading) return;
+    setNotice('');
+    if (file.size > 3 * 1024 * 1024) return setNotice(ERRORS.too_big);
+    setUploading(true);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      const res = await fetch('/api/resume', { method: 'POST', body: form });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || typeof data.text !== 'string') {
+        setNotice(ERRORS[data.error] || ERRORS.read_failed);
+        return;
+      }
+      const next: Saved = { ...s, resume: data.text, resumeStep: 'done' };
+      commit(next);
+      await send('이력서를 올렸어요.', next);
+    } catch {
+      setNotice(ERRORS.read_failed);
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  }
+  function skipResume() {
+    if (!s) return;
+    commit({ ...s, resume: null, resumeStep: 'done' });
+    setTimeout(() => inputRef.current?.focus(), 0);
   }
 
   function choose(c: 'save' | 'local') {
@@ -297,6 +339,9 @@ export default function Page() {
   const p = s?.profile || {};
   const covered = strList(p.covered).filter((k) => TOPICS.some((t) => t.k === k));
   const chosen = s?.consent === 'save' || s?.consent === 'local';
+  const needsResume = !!s && chosen && s.msgs.length === 0 && (s.resumeStep ?? 'ask') === 'ask';
+  const nextTopic = p.done === true ? null : TOPICS.find((t) => !covered.includes(t.k));
+  const examples = nextTopic && !busy && !input ? EXAMPLES[nextTopic.k] : null;
   const saveText =
     saveState === 'ok'
       ? '저장에 동의하셨어요. 대화가 운영자에게 저장돼요.'
@@ -366,7 +411,7 @@ export default function Page() {
                 <strong>시작하기 전에 대화 저장 여부를 골라 주세요</strong>
                 <p>
                   저장에 동의하면 대화 내용과 정리된 프로필이 운영자에게 저장되고, 서비스 개선과 분석에 쓰여요. 이름이나 연락처는
-                  받지 않아요. 주민등록번호, 연락처, 계좌 같은 정보는 적지 말아 주세요. 저장한 기록은 위쪽의 내 기록 삭제로 언제든
+                  받지 않아요. 이력서를 올리면 파일은 저장하지 않고 이름과 연락처를 뺀 경력 요약만 남겨요. 주민등록번호, 연락처, 계좌 같은 정보는 적지 말아 주세요. 저장한 기록은 위쪽의 내 기록 삭제로 언제든
                   지울 수 있어요. 어느 쪽을 고르든 답변을 만들기 위해 대화가 AI 모델 제공사(Anthropic)로 전달돼요. 자세한 내용은{' '}
                   <Link href="/privacy">개인정보 처리 안내</Link>에 있어요.
                 </p>
@@ -376,8 +421,50 @@ export default function Page() {
                 </div>
               </div>
             )}
-            {chosen && (
+            {needsResume && (
+              <div className="consent">
+                <strong>이력서가 있으면 올려 주세요</strong>
+                <p>
+                  제임스가 먼저 읽고, 이력서에 없는 것만 물어봐요. PDF, 3MB 이하만 돼요. 이름과 연락처 같은 정보는 읽지
+                  않고 파일도 보관하지 않아요. 없으면 대화로 시작해도 충분해요.
+                </p>
+                <div className="consent-btns">
+                  <input
+                    ref={fileRef}
+                    id="resume-file"
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    hidden
+                    onChange={(e) => uploadResume(e.target.files?.[0])}
+                  />
+                  <button type="button" className="send" disabled={uploading || busy} onClick={() => fileRef.current?.click()}>
+                    {uploading ? '이력서를 읽고 있어요…' : '이력서 올리기'}
+                  </button>
+                  <button type="button" className="ghost" disabled={uploading || busy} onClick={skipResume}>
+                    이력서 없이 시작
+                  </button>
+                </div>
+              </div>
+            )}
+            {chosen && !needsResume && (
               <>
+                {examples && (
+                  <div className="examples">
+                    <span>이렇게 답해 보세요. 누르면 입력창에 들어가고, 고쳐서 보낼 수 있어요.</span>
+                    {examples.map((ex) => (
+                      <button
+                        key={ex}
+                        type="button"
+                        onClick={() => {
+                          setInput(ex);
+                          inputRef.current?.focus();
+                        }}
+                      >
+                        {ex}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="row">
                   <textarea
                     id="input"
