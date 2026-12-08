@@ -26,7 +26,7 @@ export async function GET(req: Request) {
     const { error } = await supa
       .from('jobs')
       .upsert(jobs.map((j) => ({ ...j, last_seen: now, active: true })), { onConflict: 'id' });
-    if (error) return Response.json({ error: 'save_failed', report }, { status: 500 });
+    if (error) return Response.json({ error: 'save_failed', detail: error.message, report }, { status: 500 });
     saved = jobs.length;
   }
   // 이번 수집에 성공한 출처에서 더 이상 보이지 않는 공고는 내립니다. 실패한 출처의 공고는 건드리지 않습니다.

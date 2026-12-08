@@ -14,6 +14,6 @@ export async function GET(req: Request) {
   const run = (c: string) => supa.from('sessions').select(c).order('updated_at', { ascending: false }).limit(2000);
   let { data, error } = await run(cols + ', recs');
   if (error) ({ data, error } = await run(cols)); // recs 열을 아직 추가하지 않은 DB
-  if (error) return Response.json({ error: 'failed' }, { status: 500 });
+  if (error) return Response.json({ error: 'failed', detail: error.message }, { status: 500 });
   return Response.json({ sessions: data }, { headers: { 'Cache-Control': 'no-store' } });
 }

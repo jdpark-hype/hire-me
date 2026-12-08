@@ -45,7 +45,7 @@ export default function Admin() {
     try {
       const res = await fetch('/api/cron/collect', { headers: { 'x-admin-key': key } });
       const d = await res.json().catch(() => ({}));
-      if (!res.ok) return setCollectMsg(res.status === 403 ? '운영자 키가 맞지 않아요.' : '수집에 실패했어요. jobs 테이블을 만들었는지 확인해 주세요.');
+      if (!res.ok) return setCollectMsg(res.status === 403 ? '운영자 키가 맞지 않아요.' : `수집에 실패했어요. (${res.status}${d.detail ? ': ' + d.detail : ''})`);
       const parts = Object.entries(d.report || {}).map(([k, v]) => `${k} ${v}`);
       setCollectMsg(`저장 ${d.saved}건, 내린 공고 ${d.closed}건, 현재 공개 중 ${d.active ?? '?'}건 (${parts.join(', ')})`);
     } catch {
@@ -60,7 +60,10 @@ export default function Admin() {
       const res = await fetch('/api/admin/export', { headers: { 'x-admin-key': key } });
       if (res.status === 403) return setMsg('운영자 키가 맞지 않아요.');
       if (res.status === 503) return setMsg('데이터베이스가 연결되어 있지 않아요. SUPABASE 환경 변수를 확인해 주세요.');
-      if (!res.ok) return setMsg('불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        return setMsg(`불러오지 못했어요. (${res.status}${d.detail ? ': ' + d.detail : ''})`);
+      }
       setRows((await res.json()).sessions as Row[]);
       setMsg('');
     } catch {
