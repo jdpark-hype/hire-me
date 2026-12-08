@@ -71,3 +71,18 @@ alter table public.job_clicks enable row level security;
 -- ===== 3차: 직군 태그 (product | data | design | engineering) =====
 alter table public.jobs add column if not exists role text;
 create index if not exists jobs_role_idx on public.jobs (role) where active;
+
+-- ===== 4차: 추천 피드백 (피하고 싶은 것 데이터) =====
+create table if not exists public.rec_feedback (
+  id       bigint generated always as identity primary key,
+  sid      uuid not null,
+  job_id   text not null,
+  company  text,
+  title    text,
+  verdict  text not null,              -- like | dislike
+  reason   text,                       -- 싫은 이유(선택지 또는 직접 입력)
+  at       timestamptz not null default now()
+);
+create index if not exists rec_feedback_sid_idx on public.rec_feedback (sid);
+alter table public.rec_feedback enable row level security;
+grant all on public.rec_feedback to service_role;

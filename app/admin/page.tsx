@@ -78,11 +78,21 @@ export default function Admin() {
 
   function csv() {
     if (!rows) return;
-    const cols = ['id', 'started_at', 'updated_at', 'turns', 'done', 'covered', 'job', 'years', 'level', 'industry', 'company_type', 'target_role', 'target_company', 'location', 'work_mode', 'timing', 'comp', 'confidential', 'model', 'headline'];
+    const cols = ['id', 'started_at', 'updated_at', 'turns', 'done', 'covered', 'job', 'years', 'level', 'industry', 'company_type', 'target_role', 'target_company', 'location', 'work_mode', 'timing', 'comp', 'confidential', 'model', 'headline', 'intro', 'avoid', 'liked', 'disliked'];
     const lines = [cols.join(',')];
     for (const r of rows) {
       const f = r.facts || {};
-      const v: Record<string, unknown> = { ...f, ...r, covered: (r.covered || []).join('|'), headline: r.profile?.headline };
+      const fb: any[] = (r as any).feedback || [];
+      const v: Record<string, unknown> = {
+        ...f,
+        ...r,
+        covered: (r.covered || []).join('|'),
+        headline: r.profile?.headline,
+        intro: r.profile?.intro,
+        avoid: Array.isArray(r.profile?.avoid) ? r.profile.avoid.join(' | ') : '',
+        liked: fb.filter((x) => x.verdict === 'like').map((x) => `${x.company} ${x.title}`).join(' | '),
+        disliked: fb.filter((x) => x.verdict === 'dislike').map((x) => `${x.company} ${x.title}${x.reason ? ` (${x.reason})` : ''}`).join(' | '),
+      };
       lines.push(cols.map((c) => csvCell(v[c])).join(','));
     }
     download(`james-sessions-${stamp}.csv`, '﻿' + lines.join('\n'), 'text/csv;charset=utf-8');

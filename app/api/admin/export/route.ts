@@ -15,5 +15,9 @@ export async function GET(req: Request) {
   let { data, error } = await run(cols + ', recs');
   if (error) ({ data, error } = await run(cols)); // recs 열을 아직 추가하지 않은 DB
   if (error) return Response.json({ error: 'failed', detail: error.message }, { status: 500 });
-  return Response.json({ sessions: data }, { headers: { 'Cache-Control': 'no-store' } });
+  const { data: fb } = await supa.from('rec_feedback').select('sid, job_id, company, title, verdict, reason, at').order('at').limit(10000);
+  const bySid = new Map<string, any[]>();
+  for (const f of fb || []) bySid.set(f.sid, [...(bySid.get(f.sid) || []), f]);
+  const sessions = (data || []).map((r: any) => ({ ...r, feedback: bySid.get(r.id) || [] }));
+  return Response.json({ sessions }, { headers: { 'Cache-Control': 'no-store' } });
 }

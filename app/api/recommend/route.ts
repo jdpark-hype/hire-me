@@ -8,6 +8,7 @@ export const maxDuration = 60;
 const INSTRUCTIONS = [
   '당신은 한국 직장인을 위한 커리어 에이전트 제임스입니다. 아래 후보자 프로필과 공고 목록을 보고, 이 사람에게 정말 맞는 공고만 최대 5개 고르세요.',
   '기준: 후보자가 원하는 다음 자리와 조건, 옮기려는 이유에 맞는지가 가장 중요합니다. 피하고 싶다고 한 유형은 고르지 않습니다. 경력과 연차에 비해 너무 낮거나 높은 자리도 고르지 않습니다.',
+  'feedback이 있으면: 별로라고 한 공고와 같은 이유에 걸리는 공고는 고르지 않고, 관심 있다고 한 공고와 비슷한 방향을 우선합니다.',
   '대화 도중이라 프로필이 비어 있는 항목이 많을 수 있습니다. 그때는 지금 하는 일과 경력에 비추어 자연스러운 다음 자리를 고르고, 원하는 조건을 아직 모른다는 점을 tradeoff에 적습니다.',
   '맞는 공고가 3개 미만이면 맞는 것만 고르고, 하나도 없으면 빈 목록을 냅니다. 억지로 채우지 않습니다.',
   'reason: 이 사람의 경력이나 바람과 공고가 어디서 맞는지 해요체 한두 문장. 프로필에 있는 사실만 근거로 씁니다.',
@@ -38,6 +39,14 @@ export async function POST(req: Request) {
     profileJson = JSON.stringify(body?.profile ?? {});
   } catch {}
   const resume = typeof body?.resume === 'string' ? body.resume.slice(0, 6000) : '';
+  // 이전 추천에 대한 반응: 별로라고 한 공고는 다시 내지 않고, 그 이유를 피해야 할 조건으로 씁니다.
+  const fb: { id: string; company?: string; title?: string; v: string; reason?: string }[] = Array.isArray(body?.feedback)
+    ? body.feedback.filter((x: any) => x && typeof x.id === 'string' && (x.v === 'like' || x.v === 'dislike')).slice(0, 40)
+    : [];
+  const disliked = new Set(fb.filter((x) => x.v === 'dislike').map((x) => x.id));
+  const fbText = fb
+    .map((x) => `${x.v === 'like' ? '관심 있음' : '별로'}: ${String(x.company || '').slice(0, 40)} | ${String(x.title || '').slice(0, 80)}${x.reason ? ` | 이유: ${String(x.reason).slice(0, 120)}` : ''}`)
+    .join('\n');
   if ((profileJson.length < 20 && resume.length < 50) || profileJson.length > 12000) return fail(400, 'bad_request');
 
   const cap = Number(process.env.DAILY_REQUEST_CAP || 5000);
@@ -62,8 +71,9 @@ export async function POST(req: Request) {
   if (error) return fail(503, 'no_jobs');
   if (!jobs || jobs.length === 0) return Response.json({ recs: [], pool: 0 });
 
-  const cut = jobs.length > 150 ? 220 : 500;
-  const lines = (jobs as any[]).map(
+  const pool = (jobs as any[]).filter((j) => !disliked.has(j.id));
+  const cut = pool.length > 150 ? 220 : 500;
+  const lines = pool.map(
     (j) =>
       `[${j.id}] ${j.company} | ${j.title} | ${j.location || '근무지 미표기'} | ${j.employment || ''} | ${(j.snippet || '').slice(0, cut)}`,
   );
@@ -81,6 +91,7 @@ export async function POST(req: Request) {
           content:
             `<profile>\n${profileJson}\n</profile>\n` +
             (resume ? `<resume>\n${resume}\n</resume>\n` : '') +
+            (fbText ? `<feedback>\n${fbText}\n</feedback>\n` : '') +
             `<jobs>\n${lines.join('\n')}\n</jobs>`,
         },
       ],
@@ -94,7 +105,7 @@ export async function POST(req: Request) {
     return fail(502, 'rec_failed');
   }
 
-  const byId = new Map((jobs as any[]).map((j) => [j.id as string, j]));
+  const byId = new Map(pool.map((j) => [j.id as string, j]));
   const seen = new Set<string>();
   const recs = picks
     .filter((p) => p && typeof p.id === 'string' && byId.has(p.id) && !seen.has(p.id) && seen.add(p.id))

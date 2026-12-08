@@ -19,8 +19,10 @@ type Saved = {
   resumeStep?: 'ask' | 'done';
   recs?: Rec[] | null;
   recsAt?: string | null;
+  feedback?: Record<string, { v: 'like' | 'dislike'; reason?: string; company?: string; title?: string }>;
 };
 type Rec = { id: string; company: string; title: string; location: string | null; employment: string | null; reason: string; tradeoff: string };
+const DISLIKE_REASONS = ['회사 규모·단계가 안 맞아요', '업종·도메인이 안 맞아요', '직무가 달라요', '레벨·연차가 안 맞아요', '근무지·근무 형태가 안 맞아요', '회사 자체가 끌리지 않아요'];
 type SaveState = 'ok' | 'local' | 'fail';
 
 const KEY = 'james-app-v1';
@@ -219,7 +221,7 @@ export default function Page() {
 
   async function recommend(base?: Saved) {
     const cur = base ?? s;
-    if (!cur || !cur.profile || recState === 'loading') return;
+    if (!cur || (!cur.profile && !cur.resume) || recState === 'loading') return;
     setRecState('loading');
     try {
       const res = await fetch('/api/recommend', {
@@ -229,8 +231,9 @@ export default function Page() {
           sid: cur.sid,
           token: cur.token,
           consent: cur.consent === 'save',
-          profile: cur.profile,
+          profile: cur.profile ?? {},
           resume: cur.resume ?? null,
+          feedback: Object.entries(cur.feedback ?? {}).map(([id, f]) => ({ id, ...f })),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -253,6 +256,27 @@ export default function Page() {
       setRecState('idle');
     } catch {
       setRecState('error');
+    }
+  }
+
+  function react(r: Rec, v: 'like' | 'dislike', reason?: string) {
+    if (!s) return;
+    const fb = { ...(s.feedback ?? {}), [r.id]: { v, reason, company: r.company, title: r.title } };
+    commit({ ...s, feedback: fb });
+    if (v === 'dislike' && !reason) return; // 이유를 고르면 그때 서버에 남깁니다
+    fetch('/api/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sid: s.sid, token: s.token, consent: s.consent === 'save', jobId: r.id, verdict: v, reason, company: r.company, title: r.title }),
+    }).catch(() => {});
+  }
+
+  async function copyText(t: string) {
+    try {
+      await navigator.clipboard.writeText(t);
+      setCopyMsg('복사했어요.');
+    } catch {
+      setCopyMsg('복사하지 못했어요. 직접 선택해 복사해 주세요.');
     }
   }
 
@@ -372,6 +396,7 @@ export default function Page() {
     const p = s?.profile || {};
     const out: string[] = [];
     if (str(p.headline)) out.push(str(p.headline));
+    if (str(p.intro)) out.push(`\n[면접용 자기소개]\n${str(p.intro)}`);
     if (str(p.summary)) out.push(str(p.summary));
     for (const { k, label } of LISTS) {
       const a = strList(p[k]);
@@ -457,6 +482,16 @@ export default function Page() {
             )}
             {(recs.length > 0 || canRecommend || recState !== 'idle') && (
               <div className="recs">
+                {str(p.intro) && (
+                  <div className="intro">
+                    <div className="intro-head">
+                      <strong>면접에서 쓸 자기소개</strong>
+                      <button type="button" className="ghost" onClick={() => copyText(str(p.intro))}>복사</button>
+                    </div>
+                    <p>{str(p.intro)}</p>
+                    <span className="rec-note">말씀하신 사실로만 썼어요. 내 말투로 고쳐서 쓰세요.{copyMsg ? ` ${copyMsg}` : ''}</span>
+                  </div>
+                )}
                 {recs.length > 0 && (
                   <>
                     <strong>제임스가 고른 포지션 {recs.length}개</strong>
@@ -470,6 +505,28 @@ export default function Page() {
                         <div className="rec-title">{r.title}</div>
                         {r.reason && <p>{r.reason}</p>}
                         {r.tradeoff && <p className="rec-trade">확인할 점: {r.tradeoff}</p>}
+                        <div className="rec-fb">
+                          {(() => {
+                            const f = s?.feedback?.[r.id];
+                            if (f?.v === 'like') return <span className="rec-note">관심 있다고 남겼어요. 비슷한 자리를 더 찾아볼게요.</span>;
+                            if (f?.v === 'dislike' && f.reason) return <span className="rec-note">“{f.reason}” 다음 추천에서 걸러요.</span>;
+                            if (f?.v === 'dislike')
+                              return (
+                                <div className="chips">
+                                  <span className="rec-note">어떤 점이 안 맞나요? 다음 추천에서 걸러요.</span>
+                                  {DISLIKE_REASONS.map((x) => (
+                                    <button key={x} type="button" onClick={() => react(r, 'dislike', x)}>{x}</button>
+                                  ))}
+                                </div>
+                              );
+                            return (
+                              <>
+                                <button type="button" onClick={() => react(r, 'like')}>관심 있어요</button>
+                                <button type="button" onClick={() => react(r, 'dislike')}>별로예요</button>
+                              </>
+                            );
+                          })()}
+                        </div>
                         <a
                           className="rec-link"
                           href={`/api/go?j=${encodeURIComponent(r.id)}&s=${s?.sid ?? ''}`}
@@ -674,6 +731,12 @@ export default function Page() {
                 {str(p.headline) || '이야기를 시작하면 여기에 한 줄 소개가 생겨요'}
               </h2>
             </div>
+            {str(p.intro) && (
+              <div className="sec">
+                <h3>면접용 자기소개</h3>
+                <p>{str(p.intro)}</p>
+              </div>
+            )}
             <p className={str(p.summary) ? undefined : 'empty'}>
               {str(p.summary) || '말씀하신 내용만 적어요. 제임스가 짐작한 내용은 넣지 않아요.'}
             </p>

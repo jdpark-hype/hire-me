@@ -140,3 +140,14 @@ details.transcript pre{white-space:pre-wrap;font-family:var(--body);margin:8px 0
 .early strong{flex:none;color:var(--accent);font-weight:700}
 .hint .count{color:var(--muted,#6b7280)}
 .hint .count.over{color:#d9480f;font-weight:600}
+
+/* 면접용 자기소개, 추천 반응 */
+.intro{border:1px solid var(--line,#e5e7eb);border-radius:12px;padding:12px 14px;margin-bottom:12px;background:var(--card,#fff);min-width:0}
+.intro-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.intro-head button{padding:4px 10px;font-size:13px}
+.intro p{margin:8px 0 6px;line-height:1.6;word-break:keep-all}
+.rec-fb{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
+.rec-fb button,.rec-fb .chips button{border:1px solid var(--line,#e5e7eb);background:transparent;border-radius:999px;padding:5px 11px;font:inherit;font-size:13px;color:inherit;cursor:pointer}
+.rec-fb button:hover{border-color:var(--accent)}
+.rec-fb .chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.rec-fb .chips .rec-note{flex-basis:100%}
