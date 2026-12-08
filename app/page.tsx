@@ -426,7 +426,8 @@ export default function Page() {
                 <strong>이력서가 있으면 올려 주세요</strong>
                 <p>
                   제임스가 먼저 읽고, 이력서에 없는 것만 물어봐요. PDF, 3MB 이하만 돼요. 이름과 연락처 같은 정보는 읽지
-                  않고 파일도 보관하지 않아요. 없으면 대화로 시작해도 충분해요.
+                  않고 파일도 보관하지 않아요. 이력서가 없으면 LinkedIn 프로필을 PDF로 저장해서 올려도 돼요(PC의 내 프로필 → 더 보기 → PDF로
+                  저장). 둘 다 없으면 대화로 시작해도 충분해요.
                 </p>
                 <div className="consent-btns">
                   <input
