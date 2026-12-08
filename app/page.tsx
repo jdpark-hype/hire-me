@@ -86,6 +86,7 @@ export default function Page() {
   const [listening, setListening] = useState(false);
   const [voiceOn, setVoiceOn] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [tipOpen, setTipOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const logRef = useRef<HTMLDivElement>(null);
@@ -424,10 +425,26 @@ export default function Page() {
             {needsResume && (
               <div className="consent">
                 <strong>이력서가 있으면 올려 주세요</strong>
-                <p>
-                  제임스가 먼저 읽고, 이력서에 없는 것만 물어봐요. PDF, 3MB 이하만 돼요. 이름과 연락처 같은 정보는 읽지
-                  않고 파일도 보관하지 않아요. 이력서가 없으면 LinkedIn 프로필을 PDF로 저장해서 올려도 돼요(PC의 내 프로필 → 더 보기 → PDF로
-                  저장). 둘 다 없으면 대화로 시작해도 충분해요.
+                <p className="tip-anchor">
+                  제임스가 먼저 읽고, 이력서에 없는 것만 물어봐요. PDF 3MB 이하, 파일은 보관하지 않아요. 이력서 대신 LinkedIn
+                  프로필도 가능해요.{' '}
+                  <span className="tipwrap">
+                    <button
+                      type="button"
+                      className="tip-btn"
+                      aria-label="LinkedIn 프로필을 PDF로 저장하는 방법"
+                      aria-expanded={tipOpen}
+                      onClick={() => setTipOpen((v) => !v)}
+                      onBlur={() => setTipOpen(false)}
+                    >
+                      ?
+                    </button>
+                    <span className={'tip' + (tipOpen ? ' open' : '')} role="tooltip">
+                      <b>LinkedIn 프로필을 PDF로 저장하기</b>
+                      PC에서 LinkedIn 내 프로필을 열고, 이름 아래의 더 보기를 눌러 PDF로 저장을 고르세요. 내려받은 파일을
+                      여기에 올리면 돼요.
+                    </span>
+                  </span>
                 </p>
                 <div className="consent-btns">
                   <input
