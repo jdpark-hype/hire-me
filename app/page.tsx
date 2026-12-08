@@ -581,7 +581,7 @@ export default function Page() {
                 )}
                 {examples && (
                   <div className="examples">
-                    <span>이렇게 답해 보세요. 누르면 입력창에 들어가고, 고쳐서 보낼 수 있어요.</span>
+                    <span>이 정도 길이면 충분해요. 누르면 입력창에 들어가고, 고쳐서 보낼 수 있어요.</span>
                     {examples.map((ex) => (
                       <button
                         key={ex}
@@ -603,7 +603,7 @@ export default function Page() {
                     rows={1}
                     value={input}
                     maxLength={4000}
-                    placeholder="예: 핀테크 5년차 PO예요"
+                    placeholder="두세 문장이면 충분해요"
                     aria-label="제임스에게 보낼 말"
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={(e) => {
@@ -636,6 +636,11 @@ export default function Page() {
                   <button type="submit" className="send" disabled={busy || !input.trim()}>보내기</button>
                 </div>
                 <div className="hint">
+                  {input.length > 0 && (
+                    <span className={'count' + (input.length > 300 ? ' over' : '')}>
+                      {input.length > 300 ? `${input.length}자 · 핵심만 짧게 써도 충분해요` : `${input.length}자 · 300자 안쪽이면 좋아요`}
+                    </span>
+                  )}
                   <span className="keys">Enter로 보내고, Shift+Enter로 줄을 바꿔요.</span>
                   {canSpeak && (
                     <label>
