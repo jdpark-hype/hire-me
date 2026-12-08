@@ -10,11 +10,10 @@ export async function GET(req: Request) {
   if (!key || key.length < 12 || !sameKey(given, key)) return Response.json({ error: 'forbidden' }, { status: 403 });
   const supa = db();
   if (!supa) return Response.json({ error: 'no_database' }, { status: 503 });
-  const { data, error } = await supa
-    .from('sessions')
-    .select('id, consent_at, started_at, updated_at, turns, done, covered, job, years, company_type, target_role, confidential, facts, profile, msgs, model')
-    .order('updated_at', { ascending: false })
-    .limit(2000);
+  const cols = 'id, consent_at, started_at, updated_at, turns, done, covered, job, years, company_type, target_role, confidential, facts, profile, msgs, model';
+  const run = (c: string) => supa.from('sessions').select(c).order('updated_at', { ascending: false }).limit(2000);
+  let { data, error } = await run(cols + ', recs');
+  if (error) ({ data, error } = await run(cols)); // recs 열을 아직 추가하지 않은 DB
   if (error) return Response.json({ error: 'failed' }, { status: 500 });
   return Response.json({ sessions: data }, { headers: { 'Cache-Control': 'no-store' } });
 }

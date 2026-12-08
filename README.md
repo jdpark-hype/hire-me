@@ -58,3 +58,11 @@ npm run dev
 ## 프롬프트
 
 `lib/prompt.ts` 의 `SYSTEM` 이 제임스의 인터뷰 방식과 출력 형식을 정합니다.
+
+## 공고 수집과 추천
+
+- `supabase/schema.sql` 의 "2차" 부분을 SQL Editor 에서 실행해 `jobs`, `job_clicks` 테이블과 `sessions.recs` 열을 만듭니다.
+- `/admin` 의 "공고 지금 수집하기"로 바로 수집하거나, 환경 변수 `CRON_SECRET` 을 넣으면 매일 06:00(KST)에 자동 수집합니다 (`vercel.json`).
+- 수집 대상은 `lib/collect.ts` 에 있습니다. 회사가 공개한 공고 목록만 읽고, 채용 플랫폼(LinkedIn 등)은 수집하지 않습니다.
+- 화면에는 회사·제목·근무지·원문 링크와 제임스가 쓴 추천 이유만 보여 줍니다. 공고 본문은 추천 판단에만 쓰고 그대로 노출하지 않습니다.
+- 추천 공고 클릭은 `/api/go` 를 거쳐 `job_clicks` 에 기록됩니다.

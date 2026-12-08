@@ -38,6 +38,20 @@ export default function Admin() {
   const [key, setKey] = useState('');
   const [rows, setRows] = useState<Row[] | null>(null);
   const [msg, setMsg] = useState('');
+  const [collectMsg, setCollectMsg] = useState('');
+
+  async function collect() {
+    setCollectMsg('공고를 모으는 중이에요. 1~2분 걸릴 수 있어요.');
+    try {
+      const res = await fetch('/api/cron/collect', { headers: { 'x-admin-key': key } });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) return setCollectMsg(res.status === 403 ? '운영자 키가 맞지 않아요.' : '수집에 실패했어요. jobs 테이블을 만들었는지 확인해 주세요.');
+      const parts = Object.entries(d.report || {}).map(([k, v]) => `${k} ${v}`);
+      setCollectMsg(`저장 ${d.saved}건, 내린 공고 ${d.closed}건, 현재 공개 중 ${d.active ?? '?'}건 (${parts.join(', ')})`);
+    } catch {
+      setCollectMsg('수집에 실패했어요. 연결을 확인해 주세요.');
+    }
+  }
 
   async function load(e: React.FormEvent) {
     e.preventDefault();
@@ -80,6 +94,11 @@ export default function Admin() {
         <button type="submit" className="send" disabled={!key}>기록 불러오기</button>
         <span role="status">{msg}</span>
       </form>
+
+      <div className="actions">
+        <button type="button" className="ghost" disabled={!key} onClick={collect}>공고 지금 수집하기</button>
+        <span role="status">{collectMsg}</span>
+      </div>
 
       {rows && (
         <>

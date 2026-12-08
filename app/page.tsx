@@ -17,7 +17,10 @@ type Saved = {
   savedSids: string[];
   resume?: string | null;
   resumeStep?: 'ask' | 'done';
+  recs?: Rec[] | null;
+  recsAt?: string | null;
 };
+type Rec = { id: string; company: string; title: string; location: string | null; employment: string | null; reason: string; tradeoff: string };
 type SaveState = 'ok' | 'local' | 'fail';
 
 const KEY = 'james-app-v1';
@@ -65,6 +68,8 @@ function fresh(prev?: Saved): Saved {
     savedSids: prev?.savedSids ?? [],
     resume: null,
     resumeStep: 'ask',
+    recs: null,
+    recsAt: null,
   };
 }
 function str(v: unknown): string {
@@ -87,6 +92,7 @@ export default function Page() {
   const [voiceOn, setVoiceOn] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [tipOpen, setTipOpen] = useState(false);
+  const [recState, setRecState] = useState<'idle' | 'loading' | 'empty' | 'nopool' | 'error'>('idle');
   const fileRef = useRef<HTMLInputElement>(null);
 
   const logRef = useRef<HTMLDivElement>(null);
@@ -201,11 +207,51 @@ export default function Page() {
       commit(next);
       if (withUser.consent === 'save') setSaveState(saved ? 'ok' : 'fail');
       speak(reply);
+      if (profile && profile.done === true && !(withUser.recs && withUser.recs.length)) recommend(next);
     } catch {
       rollback();
     } finally {
       setStreaming(null);
       setBusy(false);
+    }
+  }
+
+  async function recommend(base?: Saved) {
+    const cur = base ?? s;
+    if (!cur || !cur.profile || recState === 'loading') return;
+    setRecState('loading');
+    try {
+      const res = await fetch('/api/recommend', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sid: cur.sid,
+          token: cur.token,
+          consent: cur.consent === 'save',
+          profile: cur.profile,
+          resume: cur.resume ?? null,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !Array.isArray(data.recs)) {
+        setRecState(data.error === 'no_jobs' ? 'nopool' : 'error');
+        return;
+      }
+      if (data.recs.length === 0) {
+        setRecState(data.pool === 0 ? 'nopool' : 'empty');
+        return;
+      }
+      setS((prev) => {
+        if (!prev || prev.sid !== cur.sid) return prev;
+        const next = { ...prev, recs: data.recs as Rec[], recsAt: new Date().toISOString() };
+        try {
+          localStorage.setItem(KEY, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+      setRecState('idle');
+    } catch {
+      setRecState('error');
     }
   }
 
@@ -261,6 +307,7 @@ export default function Page() {
     if (!s || busy || !arm('reset')) return;
     commit(fresh(s));
     setNotice('');
+    setRecState('idle');
   }
   async function wipe() {
     if (!s || busy || !arm('wipe')) return;
@@ -343,6 +390,8 @@ export default function Page() {
   const needsResume = !!s && chosen && s.msgs.length === 0 && (s.resumeStep ?? 'ask') === 'ask';
   const nextTopic = p.done === true ? null : TOPICS.find((t) => !covered.includes(t.k));
   const examples = nextTopic && !busy && !input ? EXAMPLES[nextTopic.k] : null;
+  const recs = s?.recs ?? [];
+  const canRecommend = !!s && !!s.profile && covered.length >= 3 && !busy;
   const saveText =
     saveState === 'ok'
       ? '저장에 동의하셨어요. 대화가 운영자에게 저장돼요.'
@@ -377,7 +426,13 @@ export default function Page() {
           <button type="button" className="peek" onClick={() => setView('profile')}>
             <span className="peek-text">
               <strong>내 커리어 프로필</strong>
-              <span>{p.done === true ? '여섯 주제 모두 정리됐어요' : `6개 주제 중 ${covered.length}개 정리됐어요`}</span>
+              <span>
+                {p.done === true
+                  ? '정리가 끝났어요. 아래에서 추천 포지션을 확인하세요'
+                  : covered.length >= 3
+                    ? `6개 중 ${covered.length}개 정리됐어요. 지금 추천받을 수 있어요`
+                    : `6개 중 ${covered.length}개 정리됐어요. 3개부터 포지션을 추천해요`}
+              </span>
             </span>
             <span className="peek-go">프로필 보기 ›</span>
             <span className="peek-bar" aria-hidden="true">
@@ -396,6 +451,49 @@ export default function Page() {
               <div className={'msg a' + (streaming ? '' : ' wait')}>
                 <span className="who">제임스</span>
                 {streaming || '생각하고 있어요…'}
+              </div>
+            )}
+            {(recs.length > 0 || canRecommend || recState !== 'idle') && (
+              <div className="recs">
+                {recs.length > 0 && (
+                  <>
+                    <strong>제임스가 고른 포지션 {recs.length}개</strong>
+                    {recs.map((r) => (
+                      <div key={r.id} className="rec">
+                        <div className="rec-meta">
+                          {r.company}
+                          {r.location ? ` · ${r.location}` : ''}
+                          {r.employment ? ` · ${r.employment}` : ''}
+                        </div>
+                        <div className="rec-title">{r.title}</div>
+                        {r.reason && <p>{r.reason}</p>}
+                        {r.tradeoff && <p className="rec-trade">확인할 점: {r.tradeoff}</p>}
+                        <a
+                          className="rec-link"
+                          href={`/api/go?j=${encodeURIComponent(r.id)}&s=${s?.sid ?? ''}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          공고 원문 보기
+                        </a>
+                      </div>
+                    ))}
+                    <span className="rec-note">
+                      회사 채용 페이지에 공개된 공고 중에서 골랐어요. 마감 여부는 원문에서 확인해 주세요.
+                    </span>
+                  </>
+                )}
+                {recState === 'loading' && <span className="rec-note">맞는 포지션을 찾고 있어요…</span>}
+                {recState === 'empty' && (
+                  <span className="rec-note">지금 모아 둔 공고 중에는 딱 맞는 자리가 없어요. 조건을 더 이야기해 주시면 다시 찾아볼게요.</span>
+                )}
+                {recState === 'nopool' && <span className="rec-note">추천할 공고를 아직 모으는 중이에요. 조금 뒤에 다시 눌러 주세요.</span>}
+                {recState === 'error' && <span className="rec-note">포지션을 불러오지 못했어요. 다시 눌러 주세요.</span>}
+                {canRecommend && recState !== 'loading' && (
+                  <button type="button" className="ghost rec-btn" onClick={() => recommend()}>
+                    {recs.length > 0 ? '지금까지 이야기로 다시 추천받기' : '지금까지 이야기로 포지션 추천받기'}
+                  </button>
+                )}
               </div>
             )}
             {notice && <div className="notice" role="status">{notice}</div>}

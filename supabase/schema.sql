@@ -38,3 +38,32 @@ $$;
 alter table public.sessions enable row level security;
 alter table public.usage_daily enable row level security;
 revoke all on function public.bump_usage() from anon, authenticated;
+
+-- ===== 2차: 공고 수집과 추천 =====
+-- 회사 채용 페이지에서 모은 공고. 화면에는 제목·회사·근무지·링크만 보여 주고, snippet 은 추천 판단에만 씁니다.
+create table if not exists public.jobs (
+  id          text primary key,            -- source:board:공고번호
+  source      text not null,               -- greenhouse | kakao
+  company     text not null,
+  title       text not null,
+  location    text,
+  employment  text,
+  url         text not null,
+  snippet     text,
+  first_seen  timestamptz not null default now(),
+  last_seen   timestamptz not null default now(),
+  active      boolean not null default true
+);
+create index if not exists jobs_active_idx on public.jobs (active, last_seen desc);
+
+-- 추천 공고 클릭 기록 (검증 지표)
+create table if not exists public.job_clicks (
+  id      bigint generated always as identity primary key,
+  job_id  text not null,
+  sid     uuid,
+  at      timestamptz not null default now()
+);
+
+alter table public.sessions add column if not exists recs jsonb;
+alter table public.jobs enable row level security;
+alter table public.job_clicks enable row level security;

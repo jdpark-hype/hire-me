@@ -47,6 +47,16 @@ ul.topics{display:flex;flex-wrap:wrap;gap:6px;padding:12px 20px;margin:0;border-
 .consent p{margin:0;font-size:13px;color:var(--muted)}
 .consent-btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .consent-btns .send{height:40px}
+.recs{display:grid;gap:10px;align-self:stretch;margin-top:4px}
+.recs>strong{font-size:14px}
+.rec{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:12px;padding:12px 14px;display:grid;gap:4px}
+.rec-meta{font-size:12px;color:var(--muted)}
+.rec-title{font-weight:600;line-height:1.4}
+.rec p{margin:0;font-size:14px}
+.rec p.rec-trade{font-size:13px;color:var(--muted)}
+.rec-link{justify-self:start;margin-top:4px;font-size:13px;font-weight:600;text-decoration:none;border:1px solid var(--accent);border-radius:8px;padding:6px 12px}
+.rec-note{font-size:12px;color:var(--muted)}
+.rec-btn{justify-self:start}
 .tip-anchor{position:relative}
 .tip-btn{width:20px;height:20px;border-radius:50%;border:1px solid var(--muted);background:transparent;color:var(--muted);font-size:12px;font-weight:600;line-height:1;padding:0;vertical-align:middle}
 .tip-btn:hover,.tip-btn[aria-expanded="true"]{border-color:var(--accent);color:var(--accent)}
