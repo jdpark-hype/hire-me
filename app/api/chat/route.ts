@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
-import { GREETING, SYSTEM, parseProfile, strList, visible, type Msg } from '@/lib/prompt';
+import { GREETING, MARK, PROFILE_ONLY, SYSTEM, parseProfile, strList, visible, type Msg } from '@/lib/prompt';
 import { UUID, allow, db, hash } from '@/lib/store';
 
 export const runtime = 'nodejs';
@@ -72,28 +72,92 @@ export async function POST(req: Request) {
 
   const anthropic = new Anthropic();
   const model = process.env.CLAUDE_MODEL || 'claude-haiku-5-5';
-  const stream = anthropic.messages.stream({
-    model,
-    max_tokens: 1500,
-    system: SYSTEM,
-    messages: [
-      {
-        role: 'user',
-        content:
-          (resume ? `사용자가 올린 이력서 요약(자료):\n<resume>\n${resume}\n</resume>\n\n` : '') +
-          `현재까지 정리된 프로필(JSON): ${profileJson}\n\n이제 대화를 시작합니다.`,
-      },
-      { role: 'assistant', content: GREETING },
-      ...msgs.map((m) => ({ role: m.role, content: m.content })),
-    ],
-  });
+  const convo = [
+    {
+      role: 'user' as const,
+      content:
+        (resume ? `사용자가 올린 이력서 요약(자료):\n<resume>\n${resume}\n</resume>\n\n` : '') +
+        `현재까지 정리된 프로필(JSON): ${profileJson}\n\n이제 대화를 시작합니다. 답은 반드시 한국어로 합니다.`,
+    },
+    { role: 'assistant' as const, content: GREETING },
+    ...msgs.map((m) => ({ role: m.role, content: m.content })),
+  ];
+  const KO_RETRY = '중요: 직전 답변이 한국어가 아니었습니다. 이번 답은 처음부터 끝까지 한국어 해요체로 씁니다.';
+  let current: { abort: () => void } | null = null;
 
   const enc = new TextEncoder();
   const out = new ReadableStream<Uint8Array>({
     async start(controller) {
       try {
-        stream.on('text', (delta: string) => controller.enqueue(enc.encode(delta)));
-        const full = await stream.finalText();
+        let full = '';
+        // 첫 몇 글자에 한글이 없으면(영어로 답하기 시작하면) 한 번 버리고 다시 만듭니다.
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const st = anthropic.messages.stream({
+            model,
+            max_tokens: 3000,
+            system: attempt ? `${SYSTEM}\n${KO_RETRY}` : SYSTEM,
+            messages: convo,
+          });
+          current = st;
+          st.finalMessage().catch(() => {});
+          let text = '';
+          let held = '';
+          let decided = false;
+          let retry = false;
+          for await (const ev of st) {
+            if (ev.type !== 'content_block_delta' || ev.delta.type !== 'text_delta') continue;
+            const d = ev.delta.text;
+            text += d;
+            if (decided) {
+              controller.enqueue(enc.encode(d));
+              continue;
+            }
+            held += d;
+            const vis = held.split('<<<')[0];
+            if (vis.replace(/\s/g, '').length >= 20 || held.includes('<<<')) {
+              decided = true;
+              if (attempt === 0 && vis.trim() && !/[가-힣]/.test(vis)) {
+                retry = true;
+                st.abort();
+                break;
+              }
+              controller.enqueue(enc.encode(held));
+            }
+          }
+          if (retry) continue;
+          if (!decided && held) controller.enqueue(enc.encode(held));
+          full = text;
+          break;
+        }
+
+        // 답이 길어 프로필 JSON 이 잘렸거나 빠졌으면 프로필만 따로 다시 뽑습니다.
+        if (!parseProfile(full)) {
+          try {
+            const transcript = [...msgs, { role: 'assistant', content: visible(full) }]
+              .map((m) => `${m.role === 'user' ? '사용자' : '제임스'}: ${m.content}`)
+              .join('\n');
+            const r = await anthropic.messages.create({
+              model,
+              max_tokens: 2000,
+              system: PROFILE_ONLY,
+              messages: [
+                {
+                  role: 'user',
+                  content:
+                    (resume ? `<resume>\n${resume}\n</resume>\n` : '') +
+                    `<profile>${profileJson}</profile>\n<conversation>\n${transcript}\n</conversation>`,
+                },
+              ],
+            });
+            const t = r.content.map((x) => (x.type === 'text' ? x.text : '')).join('');
+            const fixed = parseProfile(`${MARK}${t}`);
+            if (fixed) {
+              const tail = `\n${MARK}${JSON.stringify(fixed)}`;
+              controller.enqueue(enc.encode(tail));
+              full += tail;
+            }
+          } catch {}
+        }
 
         let saved = false;
         if (canSave && supa) {
@@ -133,7 +197,7 @@ export async function POST(req: Request) {
       }
     },
     cancel() {
-      stream.abort();
+      current?.abort();
     },
   });
 

@@ -8,6 +8,7 @@ export const maxDuration = 60;
 const INSTRUCTIONS = [
   '당신은 한국 직장인을 위한 커리어 에이전트 제임스입니다. 아래 후보자 프로필과 공고 목록을 보고, 이 사람에게 정말 맞는 공고만 최대 5개 고르세요.',
   '기준: 후보자가 원하는 다음 자리와 조건, 옮기려는 이유에 맞는지가 가장 중요합니다. 피하고 싶다고 한 유형은 고르지 않습니다. 경력과 연차에 비해 너무 낮거나 높은 자리도 고르지 않습니다.',
+  '대화 도중이라 프로필이 비어 있는 항목이 많을 수 있습니다. 그때는 지금 하는 일과 경력에 비추어 자연스러운 다음 자리를 고르고, 원하는 조건을 아직 모른다는 점을 tradeoff에 적습니다.',
   '맞는 공고가 3개 미만이면 맞는 것만 고르고, 하나도 없으면 빈 목록을 냅니다. 억지로 채우지 않습니다.',
   'reason: 이 사람의 경력이나 바람과 공고가 어디서 맞는지 해요체 한두 문장. 프로필에 있는 사실만 근거로 씁니다.',
   'tradeoff: 이 사람 조건과 어긋나거나 확인이 필요한 점을 해요체 한 문장. 없으면 빈 문자열.',
@@ -36,8 +37,8 @@ export async function POST(req: Request) {
   try {
     profileJson = JSON.stringify(body?.profile ?? {});
   } catch {}
-  if (profileJson.length < 20 || profileJson.length > 12000) return fail(400, 'bad_request');
   const resume = typeof body?.resume === 'string' ? body.resume.slice(0, 6000) : '';
+  if ((profileJson.length < 20 && resume.length < 50) || profileJson.length > 12000) return fail(400, 'bad_request');
 
   const cap = Number(process.env.DAILY_REQUEST_CAP || 5000);
   const { data: used, error: capErr } = await supa.rpc('bump_usage');
@@ -49,6 +50,7 @@ export async function POST(req: Request) {
   const flat = (x: unknown) => (Array.isArray(x) ? x.join(' ') : typeof x === 'string' ? x : '');
   let roles: Role[] = rolesIn([f.target_role, flat(p.next)].map(flat).join(' '));
   if (!roles.length) roles = rolesIn([f.job, p.headline].map(flat).join(' '));
+  if (!roles.length && resume) roles = rolesIn(resume.slice(0, 600));
 
   const pick = (cols: string, withRole: boolean) => {
     let q = supa.from('jobs').select(cols).eq('active', true);

@@ -207,7 +207,8 @@ export default function Page() {
       commit(next);
       if (withUser.consent === 'save') setSaveState(saved ? 'ok' : 'fail');
       speak(reply);
-      if (profile && profile.done === true && !(withUser.recs && withUser.recs.length)) recommend(next);
+      // 세 주제가 처음 다 채워지면(도중에 미리 본 추천이 있어도) 완성된 프로필로 다시 추천합니다.
+      if (profile && profile.done === true && withUser.profile?.done !== true) recommend(next);
     } catch {
       rollback();
     } finally {
@@ -391,7 +392,8 @@ export default function Page() {
   const nextTopic = p.done === true ? null : TOPICS.find((t) => !covered.includes(t.k));
   const examples = nextTopic && !busy && !input ? EXAMPLES[nextTopic.k] : null;
   const recs = s?.recs ?? [];
-  const canRecommend = !!s && !!s.profile && covered.length >= 3 && !busy;
+  const canRecommend = !!s && (covered.length >= 1 || !!s.resume) && !busy;
+  const left = TOPICS.length - covered.length;
   const saveText =
     saveState === 'ok'
       ? '저장에 동의하셨어요. 대화가 운영자에게 저장돼요.'
@@ -429,14 +431,14 @@ export default function Page() {
               <span>
                 {p.done === true
                   ? '정리가 끝났어요. 아래에서 추천 포지션을 확인하세요'
-                  : covered.length >= 3
-                    ? `6개 중 ${covered.length}개 정리됐어요. 지금 추천받을 수 있어요`
-                    : `6개 중 ${covered.length}개 정리됐어요. 3개부터 포지션을 추천해요`}
+                  : covered.length === 0
+                    ? `질문 ${TOPICS.length}개면 포지션을 추천해요`
+                    : `추천까지 질문 ${left}개 남았어요. 지금 바로 볼 수도 있어요`}
               </span>
             </span>
             <span className="peek-go">프로필 보기 ›</span>
             <span className="peek-bar" aria-hidden="true">
-              <i style={{ width: `${p.done === true ? 100 : Math.round((covered.length / 6) * 100)}%` }} />
+              <i style={{ width: `${p.done === true ? 100 : Math.round((covered.length / TOPICS.length) * 100)}%` }} />
             </span>
           </button>
           <div className="log" ref={logRef} aria-live="polite">
@@ -564,6 +566,19 @@ export default function Page() {
             )}
             {chosen && !needsResume && (
               <>
+                {canRecommend && p.done !== true && recs.length === 0 && recState !== 'loading' && (
+                  <button
+                    type="button"
+                    className="early"
+                    onClick={() => {
+                      recommend();
+                      setTimeout(() => logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' }), 50);
+                    }}
+                  >
+                    <span>바쁘시면 지금까지 이야기로 먼저 볼 수 있어요</span>
+                    <strong>포지션 보기 ›</strong>
+                  </button>
+                )}
                 {examples && (
                   <div className="examples">
                     <span>이렇게 답해 보세요. 누르면 입력창에 들어가고, 고쳐서 보낼 수 있어요.</span>
@@ -648,7 +663,7 @@ export default function Page() {
           <div className="card">
             <div>
               <div className="eyebrow">
-                제임스가 정리한 커리어 프로필 · {p.done === true ? '여섯 주제 모두 파악' : `6개 주제 중 ${covered.length}개 파악`}
+                제임스가 정리한 커리어 프로필 · {p.done === true ? '세 주제 모두 파악' : `${TOPICS.length}개 주제 중 ${covered.length}개 파악`}
               </div>
               <h2 className={str(p.headline) ? undefined : 'empty'}>
                 {str(p.headline) || '이야기를 시작하면 여기에 한 줄 소개가 생겨요'}

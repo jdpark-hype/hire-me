@@ -133,3 +133,8 @@ td.wide{white-space:normal;min-width:240px}
 th{color:var(--muted);font-weight:500}
 details.transcript{font-size:13px}
 details.transcript pre{white-space:pre-wrap;font-family:var(--body);margin:8px 0 0}
+
+/* 대화 도중 바로 추천받기 */
+.early{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-width:0;margin:0 0 10px;padding:10px 14px;border:1px solid var(--accent);border-radius:12px;background:color-mix(in srgb,var(--accent) 8%,transparent);color:var(--fg,inherit);font:inherit;font-size:14px;text-align:left;cursor:pointer}
+.early span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.early strong{flex:none;color:var(--accent);font-weight:700}
