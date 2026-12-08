@@ -67,3 +67,7 @@ create table if not exists public.job_clicks (
 alter table public.sessions add column if not exists recs jsonb;
 alter table public.jobs enable row level security;
 alter table public.job_clicks enable row level security;
+
+-- ===== 3차: 직군 태그 (product | data | design | engineering) =====
+alter table public.jobs add column if not exists role text;
+create index if not exists jobs_role_idx on public.jobs (role) where active;

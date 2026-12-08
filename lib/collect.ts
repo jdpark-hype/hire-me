@@ -11,13 +11,44 @@ export type Job = {
   employment: string | null;
   url: string;
   snippet: string | null;
+  role: Role;
 };
 
-const UA = 'JamesJobCollector/0.1 (+https://github.com/jdpark-hype/hire-me)';
+const UA = 'JamesJobCollector/0.2 (+https://github.com/jdpark-hype/hire-me)';
 
-// 첫 사용자층(PO·PM·서비스 기획)에 맞춘 제목 필터
-const INCLUDE = /product|프로덕트|\bPM\b|\bPO\b|\bTPM\b|program manager|project manager|기획|사업 ?개발|서비스 ?매니저/i;
-const EXCLUDE = /design|디자이너|engineer|엔지니어|개발자|counsel|scientist|analyst|intern|인턴|어시스턴트|assistant|marketing|마케팅|MD\b|QA|QC/i;
+// 제품팀 직군만 모읍니다: 프로덕트, 데이터, 디자인, 엔지니어링(개발 전반)
+export type Role = 'product' | 'data' | 'design' | 'engineering';
+export const ROLE_LABEL: Record<Role, string> = { product: '프로덕트', data: '데이터', design: '디자인', engineering: '엔지니어링' };
+
+const EXCLUDE = /intern|인턴|어시스턴트|assistant|marketing|마케팅|\bMD\b|sales|세일즈|영업|recruit|리크루터|채용 ?담당|counsel|legal|법무|회계|accounting|감사/i;
+const PRODUCT_TITLE = /product (owner|manager|lead)|프로덕트 ?(오너|매니저)|\bPO\b|\bPM\b|\bTPM\b/i;
+const R_DESIGN = /designer|디자이너|디자인|\bUX\b|UX\/UI|UI\/UX/i;
+const R_DATA = /data|데이터|analytics|scientist|machine learning|머신 ?러닝|\bML\b|\bAI\b|\bLLM\b|analyst|분석가|research engineer/i;
+const R_ENG = /engineer|엔지니어|developer|개발자|개발|\bSRE\b|devops|frontend|backend|프론트엔드|백엔드|\biOS\b|android|안드로이드|\bQA\b|security|보안|architect|아키텍트|\bDBA\b/i;
+const R_PRODUCT = /product|프로덕트|\bPM\b|\bPO\b|\bTPM\b|서비스 ?기획|기획자|program manager|technical project manager/i;
+
+/** 제목으로 직군을 정합니다. 제품팀 직군이 아니면 null. */
+export function roleOf(title: string): Role | null {
+  if (EXCLUDE.test(title)) return null;
+  if (/사업 ?개발|business development|\bBD\b/i.test(title)) return PRODUCT_TITLE.test(title) ? 'product' : null;
+  if (R_DESIGN.test(title) && !/engineer|엔지니어|개발/i.test(title)) return 'design';
+  if (PRODUCT_TITLE.test(title)) return 'product';
+  if (R_DATA.test(title)) return 'data';
+  if (R_ENG.test(title)) return 'engineering';
+  if (R_PRODUCT.test(title)) return 'product';
+  return null;
+}
+
+/** 후보자 프로필 문장에서 원하는 직군을 찾습니다. 여러 개일 수 있습니다. */
+export function rolesIn(text: string): Role[] {
+  const out: Role[] = [];
+  if (R_PRODUCT.test(text) || /기획|PO|PM/.test(text)) out.push('product');
+  if (R_DATA.test(text) || /분석/.test(text)) out.push('data');
+  if (R_DESIGN.test(text)) out.push('design');
+  if (R_ENG.test(text)) out.push('engineering');
+  return out;
+}
+
 const KOREA = /seoul|korea|pangyo|서울|판교|성남|한국/i;
 
 export const GREENHOUSE_BOARDS: { board: string; company: string }[] = [
@@ -50,20 +81,14 @@ export function toText(html: string, max = 1500): string {
     .slice(0, max);
 }
 
-export const wanted = (title: string) => INCLUDE.test(title) && !EXCLUDE.test(title);
-
-async function greenhouse(board: string, company: string, perBoard = 40): Promise<Job[]> {
-  const list = await getJson(`https://boards-api.greenhouse.io/v1/boards/${board}/jobs`);
-  const picked = (Array.isArray(list?.jobs) ? list.jobs : [])
-    .filter((j: any) => typeof j?.title === 'string' && wanted(j.title) && KOREA.test(String(j?.location?.name || '')))
-    .slice(0, perBoard);
+async function greenhouse(board: string, company: string): Promise<Job[]> {
+  // content=true 로 목록과 본문을 한 번에 받습니다(공고마다 따로 요청하지 않음).
+  const list = await getJson(`https://boards-api.greenhouse.io/v1/boards/${board}/jobs?content=true`);
   const out: Job[] = [];
-  for (const j of picked) {
-    let snippet: string | null = null;
-    try {
-      const d = await getJson(`https://boards-api.greenhouse.io/v1/boards/${board}/jobs/${j.id}`);
-      if (typeof d?.content === 'string') snippet = toText(d.content);
-    } catch {}
+  for (const j of Array.isArray(list?.jobs) ? list.jobs : []) {
+    if (typeof j?.title !== 'string' || !KOREA.test(String(j?.location?.name || ''))) continue;
+    const role = roleOf(j.title);
+    if (!role) continue;
     out.push({
       id: `greenhouse:${board}:${j.id}`,
       source: 'greenhouse',
@@ -72,25 +97,70 @@ async function greenhouse(board: string, company: string, perBoard = 40): Promis
       location: j.location?.name || null,
       employment: null,
       url: String(j.absolute_url),
-      snippet,
+      snippet: typeof j.content === 'string' ? toText(j.content) : null,
+      role,
     });
-    await sleep(300);
+  }
+  return out;
+}
+
+const meta = (job: any, needle: string) =>
+  (Array.isArray(job?.metadata) ? job.metadata : []).find((m: any) => typeof m?.name === 'string' && m.name.includes(needle))?.value;
+
+async function toss(): Promise<Job[]> {
+  // 토스 채용 페이지(toss.im/career)가 쓰는 공개 목록. 계열사 공고가 함께 옵니다.
+  const data = await getJson('https://api-public.toss.im/api/v3/ipd-eggnog/career/job-groups');
+  const out: Job[] = [];
+  for (const g of Array.isArray(data?.success) ? data.success : []) {
+    const j = g?.primary_job;
+    if (!j?.id || typeof j?.title !== 'string') continue;
+    if (meta(j, '미노출') === true) continue;
+    const loc = String(j?.location?.name || '');
+    if (loc && !KOREA.test(loc)) continue;
+    const title = j.title.trim();
+    if (EXCLUDE.test(title)) continue;
+    const cat = String(meta(j, '대분류') || '');
+    let role: Role | null = null;
+    if (/디자인|design/i.test(cat)) role = 'design';
+    else if (/데이터|data|AI/i.test(cat)) role = 'data';
+    else if (/프로덕트|product/i.test(cat)) role = 'product';
+    else if (/엔지니어링|engineering/i.test(cat)) role = 'engineering';
+    else if (/보안|security/i.test(cat)) role = roleOf(title) === 'engineering' ? 'engineering' : null;
+    else if (!cat) role = roleOf(title);
+    if (!role) continue;
+    const url = typeof j.absolute_url === 'string' && j.absolute_url.startsWith('https://toss.im/')
+      ? j.absolute_url
+      : `https://toss.im/career/job-detail?job_id=${j.id}`;
+    const jd = meta(j, 'Job Description');
+    const company = String(meta(j, '자회사') || j.company_name || '토스').trim();
+    out.push({
+      id: `toss:${j.id}`,
+      source: 'toss',
+      company: company === 'Toss' ? '토스' : company,
+      title,
+      location: loc || '서울',
+      employment: typeof meta(j, 'Employment_Type') === 'string' ? meta(j, 'Employment_Type') : null,
+      url,
+      snippet: typeof jd === 'string' ? toText(jd.replace(/[#*_>`]/g, ' ')) : null,
+      role,
+    });
   }
   return out;
 }
 
 async function kakao(): Promise<Job[]> {
   const out: Job[] = [];
-  for (const part of ['BUSINESS_SERVICES', 'TECHNOLOGY']) {
+  for (const part of ['TECHNOLOGY', 'DESIGN', 'BUSINESS_SERVICES']) {
     let totalPage = 1;
-    for (let page = 1; page <= Math.min(totalPage, 8); page++) {
+    for (let page = 1; page <= Math.min(totalPage, 10); page++) {
       const data = await getJson(
         `https://careers.kakao.com/public/api/job-list?skillSet=&page=${page}&company=ALL&part=${part}&employeeType=&keyword=`,
       );
       totalPage = Number(data?.totalPage) || 1;
       for (const j of Array.isArray(data?.jobList) ? data.jobList : []) {
         const title = String(j?.jobOfferTitle || '').trim();
-        if (!j?.realId || j?.closeFlag || !wanted(title)) continue;
+        const role = roleOf(title);
+        if (!j?.realId || j?.closeFlag || !role) continue;
         const body = [j.introduction, j.workContentDesc, j.qualification].filter((x) => typeof x === 'string').join(' ');
         out.push({
           id: `kakao:${j.realId}`,
@@ -101,6 +171,7 @@ async function kakao(): Promise<Job[]> {
           employment: j.employeeTypeName || null,
           url: `https://careers.kakao.com/jobs/${j.realId}`,
           snippet: toText(body),
+          role,
         });
       }
       await sleep(400);
@@ -124,6 +195,14 @@ export async function collectAll(): Promise<{ jobs: Job[]; report: Record<string
     }
   }
   try {
+    const got = await toss();
+    jobs.push(...got);
+    report['토스'] = `${got.length}건`;
+    okPrefixes.push('toss');
+  } catch (e) {
+    report['토스'] = `실패: ${e instanceof Error ? e.message.slice(0, 80) : 'error'}`;
+  }
+  try {
     const got = await kakao();
     jobs.push(...got);
     report['카카오'] = `${got.length}건`;
@@ -132,5 +211,8 @@ export async function collectAll(): Promise<{ jobs: Job[]; report: Record<string
     report['카카오'] = `실패: ${e instanceof Error ? e.message.slice(0, 80) : 'error'}`;
   }
   const seen = new Set<string>();
-  return { jobs: jobs.filter((j) => (seen.has(j.id) ? false : (seen.add(j.id), true))), report, okPrefixes };
+  const uniq = jobs.filter((j) => (seen.has(j.id) ? false : (seen.add(j.id), true)));
+  const byRole = (Object.keys(ROLE_LABEL) as Role[]).map((r) => `${ROLE_LABEL[r]} ${uniq.filter((j) => j.role === r).length}`);
+  report['직군'] = byRole.join(' · ');
+  return { jobs: uniq, report, okPrefixes };
 }

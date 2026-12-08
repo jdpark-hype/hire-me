@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { UUID, allow, db, hash } from '@/lib/store';
+import { rolesIn, type Role } from '@/lib/collect';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -42,18 +43,27 @@ export async function POST(req: Request) {
   const { data: used, error: capErr } = await supa.rpc('bump_usage');
   if (!capErr && typeof used === 'number' && used > cap) return fail(429, 'daily_cap');
 
-  const { data: jobs, error } = await supa
-    .from('jobs')
-    .select('id, company, title, location, employment, url, snippet')
-    .eq('active', true)
-    .order('last_seen', { ascending: false })
-    .limit(120);
+  // 원하는 직군의 공고만 모델에 넘깁니다. 못 정하면 지금 하는 일 기준, 그래도 없으면 전체.
+  const p = body?.profile || {};
+  const f = p.facts || {};
+  const flat = (x: unknown) => (Array.isArray(x) ? x.join(' ') : typeof x === 'string' ? x : '');
+  let roles: Role[] = rolesIn([f.target_role, flat(p.next)].map(flat).join(' '));
+  if (!roles.length) roles = rolesIn([f.job, p.headline].map(flat).join(' '));
+
+  const pick = (cols: string, withRole: boolean) => {
+    let q = supa.from('jobs').select(cols).eq('active', true);
+    if (withRole && roles.length) q = q.in('role', roles);
+    return q.order('last_seen', { ascending: false }).limit(300);
+  };
+  let { data: jobs, error } = await pick('id, company, title, location, employment, url, snippet, role', true);
+  if (error) ({ data: jobs, error } = await pick('id, company, title, location, employment, url, snippet', false)); // role 열이 없는 DB
   if (error) return fail(503, 'no_jobs');
   if (!jobs || jobs.length === 0) return Response.json({ recs: [], pool: 0 });
 
-  const lines = jobs.map(
+  const cut = jobs.length > 150 ? 220 : 500;
+  const lines = (jobs as any[]).map(
     (j) =>
-      `[${j.id}] ${j.company} | ${j.title} | ${j.location || '근무지 미표기'} | ${j.employment || ''} | ${(j.snippet || '').slice(0, 500)}`,
+      `[${j.id}] ${j.company} | ${j.title} | ${j.location || '근무지 미표기'} | ${j.employment || ''} | ${(j.snippet || '').slice(0, cut)}`,
   );
 
   let picks: any[] = [];
@@ -61,7 +71,7 @@ export async function POST(req: Request) {
     const anthropic = new Anthropic();
     const res = await anthropic.messages.create({
       model: process.env.CLAUDE_MODEL || 'claude-haiku-5-5',
-      max_tokens: 1500,
+      max_tokens: 2000,
       system: INSTRUCTIONS,
       messages: [
         {
@@ -82,7 +92,7 @@ export async function POST(req: Request) {
     return fail(502, 'rec_failed');
   }
 
-  const byId = new Map(jobs.map((j) => [j.id, j]));
+  const byId = new Map((jobs as any[]).map((j) => [j.id as string, j]));
   const seen = new Set<string>();
   const recs = picks
     .filter((p) => p && typeof p.id === 'string' && byId.has(p.id) && !seen.has(p.id) && seen.add(p.id))
