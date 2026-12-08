@@ -396,7 +396,7 @@ export default function Page() {
     const p = s?.profile || {};
     const out: string[] = [];
     if (str(p.headline)) out.push(str(p.headline));
-    if (str(p.intro)) out.push(`\n[면접용 자기소개]\n${str(p.intro)}`);
+    if (p.done === true && str(p.intro)) out.push(`\n[면접용 자기소개]\n${str(p.intro)}`);
     if (str(p.summary)) out.push(str(p.summary));
     for (const { k, label } of LISTS) {
       const a = strList(p[k]);
@@ -482,7 +482,7 @@ export default function Page() {
             )}
             {(recs.length > 0 || canRecommend || recState !== 'idle') && (
               <div className="recs">
-                {str(p.intro) && (
+                {p.done === true && str(p.intro) && (
                   <div className="intro">
                     <div className="intro-head">
                       <strong>면접에서 쓸 자기소개</strong>
@@ -731,7 +731,7 @@ export default function Page() {
                 {str(p.headline) || '이야기를 시작하면 여기에 한 줄 소개가 생겨요'}
               </h2>
             </div>
-            {str(p.intro) && (
+            {p.done === true && str(p.intro) && (
               <div className="sec">
                 <h3>면접용 자기소개</h3>
                 <p>{str(p.intro)}</p>
