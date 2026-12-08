@@ -55,6 +55,16 @@ export const GREENHOUSE_BOARDS: { board: string; company: string }[] = [
   { board: 'moloco', company: '몰로코' },
   { board: 'sendbird', company: '센드버드' },
   { board: 'coupang', company: '쿠팡' },
+  { board: 'daangn', company: '당근' },
+  { board: 'krafton', company: '크래프톤' },
+  { board: 'furiosaai', company: '퓨리오사AI' },
+];
+
+// Ashby 공개 채용 API를 쓰는 회사 중 서울 근무 공고가 있는 곳
+export const ASHBY_ORGS: { org: string; company: string }[] = [
+  { org: 'twelve-labs', company: '트웰브랩스' },
+  { org: 'airwallex', company: '에어월렉스' },
+  { org: 'openai', company: 'OpenAI' },
 ];
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -98,6 +108,32 @@ async function greenhouse(board: string, company: string): Promise<Job[]> {
       employment: null,
       url: String(j.absolute_url),
       snippet: typeof j.content === 'string' ? toText(j.content) : null,
+      role,
+    });
+  }
+  return out;
+}
+
+async function ashby(org: string, company: string): Promise<Job[]> {
+  const data = await getJson(`https://api.ashbyhq.com/posting-api/job-board/${org}`);
+  const out: Job[] = [];
+  for (const j of Array.isArray(data?.jobs) ? data.jobs : []) {
+    if (!j?.id || typeof j?.title !== 'string' || j?.isListed === false) continue;
+    const locs = [j.location, ...(Array.isArray(j.secondaryLocations) ? j.secondaryLocations.map((x: any) => x?.location) : [])]
+      .filter((x) => typeof x === 'string');
+    const kr = locs.find((x: string) => KOREA.test(x));
+    if (!kr) continue;
+    const role = roleOf(j.title);
+    if (!role || typeof j.jobUrl !== 'string' || !j.jobUrl.startsWith('https://')) continue;
+    out.push({
+      id: `ashby:${org}:${j.id}`,
+      source: 'ashby',
+      company,
+      title: j.title.trim(),
+      location: kr,
+      employment: j.employmentType === 'FullTime' ? '정규직' : j.employmentType === 'Contract' ? '계약직' : null,
+      url: j.jobUrl,
+      snippet: typeof j.descriptionPlain === 'string' ? toText(j.descriptionPlain) : null,
       role,
     });
   }
@@ -190,6 +226,16 @@ export async function collectAll(): Promise<{ jobs: Job[]; report: Record<string
       jobs.push(...got);
       report[company] = `${got.length}건`;
       okPrefixes.push(`greenhouse:${board}`);
+    } catch (e) {
+      report[company] = `실패: ${e instanceof Error ? e.message.slice(0, 80) : 'error'}`;
+    }
+  }
+  for (const { org, company } of ASHBY_ORGS) {
+    try {
+      const got = await ashby(org, company);
+      jobs.push(...got);
+      report[company] = `${got.length}건`;
+      okPrefixes.push(`ashby:${org}`);
     } catch (e) {
       report[company] = `실패: ${e instanceof Error ? e.message.slice(0, 80) : 'error'}`;
     }
