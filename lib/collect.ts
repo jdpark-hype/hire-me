@@ -16,25 +16,42 @@ export type Job = {
 
 const UA = 'JamesJobCollector/0.2 (+https://github.com/jdpark-hype/hire-me)';
 
-// 제품팀 직군만 모읍니다: 프로덕트, 데이터, 디자인, 엔지니어링(개발 전반)
-export type Role = 'product' | 'data' | 'design' | 'engineering';
-export const ROLE_LABEL: Record<Role, string> = { product: '프로덕트', data: '데이터', design: '디자인', engineering: '엔지니어링' };
+// 모으는 직군: 제품팀(프로덕트, 데이터, 디자인, 엔지니어링)과 비즈니스(세일즈, 사업개발, 전략, 마케팅)
+export type Role = 'product' | 'data' | 'design' | 'engineering' | 'sales' | 'bd' | 'strategy' | 'marketing';
+export const ROLE_LABEL: Record<Role, string> = {
+  product: '프로덕트',
+  data: '데이터',
+  design: '디자인',
+  engineering: '엔지니어링',
+  sales: '세일즈',
+  bd: '사업개발',
+  strategy: '전략',
+  marketing: '마케팅',
+};
 
-const EXCLUDE = /intern|인턴|어시스턴트|assistant|marketing|마케팅|\bMD\b|sales|세일즈|영업|recruit|리크루터|채용 ?담당|counsel|legal|법무|회계|accounting|감사/i;
+const EXCLUDE = /intern|인턴|어시스턴트|assistant|\bMD\b|recruit|리크루터|채용 ?담당|talent acquisition|counsel|legal|법무|회계|accounting|감사|payroll|급여/i;
 const PRODUCT_TITLE = /product (owner|manager|lead)|프로덕트 ?(오너|매니저)|\bPO\b|\bPM\b|\bTPM\b/i;
 const R_DESIGN = /designer|디자이너|디자인|\bUX\b|UX\/UI|UI\/UX/i;
 const R_DATA = /data|데이터|analytics|scientist|machine learning|머신 ?러닝|\bML\b|\bAI\b|\bLLM\b|analyst|분석가|research engineer/i;
 const R_ENG = /engineer|엔지니어|developer|개발자|개발|\bSRE\b|devops|frontend|backend|프론트엔드|백엔드|\biOS\b|android|안드로이드|\bQA\b|security|보안|architect|아키텍트|\bDBA\b/i;
 const R_PRODUCT = /product|프로덕트|\bPM\b|\bPO\b|\bTPM\b|서비스 ?기획|기획자|program manager|technical project manager/i;
+const R_BD = /business development|사업 ?개발|\bBD\b|partnership|파트너십|제휴|alliance/i;
+const R_SALES = /sales|세일즈|영업|account (executive|manager|director)|\bAE\b|\bSDR\b|\bBDR\b|key account|customer success|고객 성공/i;
+const R_MARKETING = /marketing|마케팅|marketer|마케터|\bbrand\b|브랜드|\bPR\b|홍보|communications?\b|커뮤니케이션|growth/i;
+const R_STRATEGY = /strategy|strategic|전략|사업 ?기획|경영 ?기획|bizops|business operations|corporate development|\bM&A\b|chief of staff/i;
 
-/** 제목으로 직군을 정합니다. 제품팀 직군이 아니면 null. */
+/** 제목으로 직군을 정합니다. 모으지 않는 직군이면 null. */
 export function roleOf(title: string): Role | null {
   if (EXCLUDE.test(title)) return null;
-  if (/사업 ?개발|business development|\bBD\b/i.test(title)) return PRODUCT_TITLE.test(title) ? 'product' : null;
-  if (R_DESIGN.test(title) && !/engineer|엔지니어|개발/i.test(title)) return 'design';
+  if (R_DESIGN.test(title) && !/engineer|엔지니어|개발자/i.test(title) && !/브랜드 ?마케|brand market/i.test(title)) return 'design';
   if (PRODUCT_TITLE.test(title)) return 'product';
+  if (R_BD.test(title)) return 'bd';
+  if (R_DATA.test(title) && !R_SALES.test(title) && !R_MARKETING.test(title)) return 'data';
+  if (R_ENG.test(title) && !/사업 ?개발/.test(title)) return 'engineering';
+  if (R_SALES.test(title)) return 'sales';
+  if (R_MARKETING.test(title)) return 'marketing';
+  if (R_STRATEGY.test(title)) return 'strategy';
   if (R_DATA.test(title)) return 'data';
-  if (R_ENG.test(title)) return 'engineering';
   if (R_PRODUCT.test(title)) return 'product';
   return null;
 }
@@ -42,10 +59,15 @@ export function roleOf(title: string): Role | null {
 /** 후보자 프로필 문장에서 원하는 직군을 찾습니다. 여러 개일 수 있습니다. */
 export function rolesIn(text: string): Role[] {
   const out: Role[] = [];
-  if (R_PRODUCT.test(text) || /기획|PO|PM/.test(text)) out.push('product');
-  if (R_DATA.test(text) || /분석/.test(text)) out.push('data');
-  if (R_DESIGN.test(text)) out.push('design');
-  if (R_ENG.test(text)) out.push('engineering');
+  const t = text.replace(/사업 ?개발/g, ' 사업개발직 ');
+  if (R_PRODUCT.test(t) || /서비스 ?기획|\bPO\b|\bPM\b/.test(t)) out.push('product');
+  if (R_DATA.test(t) || /분석/.test(t)) out.push('data');
+  if (R_DESIGN.test(t)) out.push('design');
+  if (R_ENG.test(t.replace(/사업개발직/g, ''))) out.push('engineering');
+  if (R_SALES.test(t)) out.push('sales');
+  if (/사업개발직/.test(t) || R_BD.test(t)) out.push('bd');
+  if (R_STRATEGY.test(t)) out.push('strategy');
+  if (R_MARKETING.test(t)) out.push('marketing');
   return out;
 }
 
@@ -243,7 +265,10 @@ async function toss(): Promise<Job[]> {
     else if (/프로덕트|product/i.test(cat)) role = 'product';
     else if (/엔지니어링|engineering/i.test(cat)) role = 'engineering';
     else if (/보안|security/i.test(cat)) role = roleOf(title) === 'engineering' ? 'engineering' : null;
-    else if (!cat) role = roleOf(title);
+    else if (/마케팅|marketing/i.test(cat)) role = roleOf(title) ?? 'marketing';
+    else if (/세일즈|사업 ?개발|sales/i.test(cat)) role = roleOf(title) ?? 'sales';
+    else if (/전략|비즈니스|business/i.test(cat)) role = roleOf(title) ?? 'strategy';
+    else role = roleOf(title);
     if (!role) continue;
     const url = typeof j.absolute_url === 'string' && j.absolute_url.startsWith('https://toss.im/')
       ? j.absolute_url
