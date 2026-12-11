@@ -190,13 +190,26 @@ export default function Page() {
       const reader = res.body.getReader();
       const dec = new TextDecoder();
       let full = '';
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        full += dec.decode(value, { stream: true });
-        setStreaming(visible(full));
+      // 받은 글자를 한꺼번에 뿌리지 않고 읽을 수 있는 속도로 천천히 보여줍니다.
+      let shown = 0;
+      const pace = setInterval(() => {
+        const vis = visible(full);
+        if (shown >= vis.length) return;
+        const backlog = vis.length - shown;
+        shown = Math.min(vis.length, shown + (backlog > 400 ? 3 : backlog > 200 ? 2 : 1));
+        setStreaming(vis.slice(0, shown));
+      }, 45);
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          full += dec.decode(value, { stream: true });
+        }
+        full += dec.decode();
+        while (shown < visible(full).length) await new Promise((r) => setTimeout(r, 60));
+      } finally {
+        clearInterval(pace);
       }
-      full += dec.decode();
       const reply = visible(full) || '죄송해요, 방금 답을 만들지 못했어요. 한 번만 다시 말씀해 주시겠어요?';
       const profile = parseProfile(full) ?? withUser.profile;
       const saved = full.includes('<<<SAVED:1>>>');
@@ -415,7 +428,9 @@ export default function Page() {
   const chosen = s?.consent === 'save' || s?.consent === 'local';
   const needsResume = !!s && chosen && s.msgs.length === 0 && (s.resumeStep ?? 'ask') === 'ask';
   const nextTopic = p.done === true ? null : TOPICS.find((t) => !covered.includes(t.k));
-  const examples = nextTopic && !busy && !input ? EXAMPLES[nextTopic.k] : null;
+  // 이력서를 올렸으면 이력서로 만든 답변 초안을, 아니면 일반 예시를 보여줍니다.
+  const drafts = s?.resume && p.done !== true ? strList(p.suggest, 2) : [];
+  const examples = !busy && !input && streaming === null ? (drafts.length ? drafts : nextTopic ? EXAMPLES[nextTopic.k] : null) : null;
   const recs = s?.recs ?? [];
   const canRecommend = !!s && (covered.length >= 1 || !!s.resume) && !busy;
   const left = TOPICS.length - covered.length;
@@ -638,7 +653,7 @@ export default function Page() {
                 )}
                 {examples && (
                   <div className="examples">
-                    <span>이 정도 길이면 충분해요. 누르면 입력창에 들어가고, 고쳐서 보낼 수 있어요.</span>
+                    <span>{drafts.length ? '이력서를 바탕으로 만든 답변 초안이에요. 누르면 입력창에 들어가요. 내 말로 고쳐서 보내세요.' : '이 정도 길이면 충분해요. 누르면 입력창에 들어가고, 고쳐서 보낼 수 있어요.'}</span>
                     {examples.map((ex) => (
                       <button
                         key={ex}
