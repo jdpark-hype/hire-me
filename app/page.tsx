@@ -95,6 +95,7 @@ export default function Page() {
   const [uploading, setUploading] = useState(false);
   const [tipOpen, setTipOpen] = useState(false);
   const [recState, setRecState] = useState<'idle' | 'loading' | 'empty' | 'nopool' | 'error'>('idle');
+  const [recErr, setRecErr] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
 
   const logRef = useRef<HTMLDivElement>(null);
@@ -251,6 +252,7 @@ export default function Page() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !Array.isArray(data.recs)) {
+        setRecErr([res.status, data.error, data.detail].filter(Boolean).join(' · '));
         setRecState(data.error === 'no_jobs' ? 'nopool' : 'error');
         return;
       }
@@ -267,7 +269,8 @@ export default function Page() {
         return next;
       });
       setRecState('idle');
-    } catch {
+    } catch (e) {
+      setRecErr(e instanceof Error ? e.message.slice(0, 80) : 'network');
       setRecState('error');
     }
   }
@@ -562,7 +565,7 @@ export default function Page() {
                   <span className="rec-note">지금 모아 둔 공고 중에는 딱 맞는 자리가 없어요. 조건을 더 이야기해 주시면 다시 찾아볼게요.</span>
                 )}
                 {recState === 'nopool' && <span className="rec-note">추천할 공고를 아직 모으는 중이에요. 조금 뒤에 다시 눌러 주세요.</span>}
-                {recState === 'error' && <span className="rec-note">포지션을 불러오지 못했어요. 다시 눌러 주세요.</span>}
+                {recState === 'error' && <span className="rec-note">포지션을 불러오지 못했어요. 다시 눌러 주세요.{recErr ? ` (${recErr})` : ''}</span>}
                 {canRecommend && recState !== 'loading' && (
                   <button type="button" className="ghost rec-btn" onClick={() => recommend()}>
                     {recs.length > 0 ? '지금까지 이야기로 다시 추천받기' : '지금까지 이야기로 포지션 추천받기'}
