@@ -75,8 +75,14 @@ export const COMPANIES: Company[] = [
 
   // 외국계 서울 조직
   { id: 'airwallex', name: '에어월렉스', stage: '외국계', industry: '핀테크(글로벌 결제)', about: '글로벌 결제·자금관리 플랫폼, 서울 조직', careers: 'https://www.airwallex.com/careers' },
-  { id: 'openai', name: 'OpenAI 서울', stage: '외국계', industry: 'AI', about: 'OpenAI 한국 오피스', careers: 'https://openai.com/careers' },
-  { id: 'google', name: '구글코리아', stage: '외국계', industry: '빅테크', about: '구글 한국 오피스(주로 영업·파트너십)', careers: 'https://www.google.com/about/careers/applications/jobs/results/?location=Seoul' },
+  { id: 'openai', name: 'OpenAI', stage: '외국계', industry: 'AI', about: 'ChatGPT를 만드는 AI 회사, 서울 오피스', careers: 'https://openai.com/careers' },
+  { id: 'google', name: '구글', stage: '외국계', industry: '빅테크', about: '검색·유튜브·클라우드·AI, 서울 오피스는 주로 영업·파트너십', careers: 'https://www.google.com/about/careers/applications/jobs/results/?location=Seoul' },
+  { id: 'anthropic', name: '앤트로픽', stage: '외국계', industry: 'AI', about: 'Claude를 만드는 AI 연구·제품 회사', careers: 'https://www.anthropic.com/careers' },
+  { id: 'meta', name: '메타', stage: '외국계', industry: '빅테크', about: '페이스북·인스타그램·왓츠앱, 한국 오피스는 주로 광고 영업·파트너십', careers: 'https://www.metacareers.com' },
+  { id: 'xai', name: 'xAI', stage: '외국계', industry: 'AI', about: 'Grok을 만드는 AI 회사', careers: 'https://x.ai/careers' },
+  { id: 'mckinsey', name: '맥킨지', stage: '외국계', industry: '전략 컨설팅', about: '글로벌 전략 컨설팅, 서울 오피스', careers: 'https://www.mckinsey.com/careers' },
+  { id: 'bcg', name: 'BCG', stage: '외국계', industry: '전략 컨설팅', about: '보스턴컨설팅그룹, 서울 오피스', careers: 'https://careers.bcg.com' },
+  { id: 'bain', name: '베인앤드컴퍼니', stage: '외국계', industry: '전략 컨설팅', about: '글로벌 전략 컨설팅, 서울 오피스', careers: 'https://www.bain.com/careers' },
   { id: 'microsoft', name: '한국마이크로소프트', stage: '외국계', industry: '빅테크', about: '마이크로소프트 한국 법인', careers: 'https://careers.microsoft.com' },
   { id: 'amazon', name: 'AWS 코리아', stage: '외국계', industry: '클라우드', about: 'AWS 한국 법인', careers: 'https://www.amazon.jobs/en/locations/seoul-area' },
   { id: 'agoda', name: '아고다', stage: '외국계', industry: '여행 테크', about: '글로벌 숙박 예약(부킹홀딩스), 서울 오피스', careers: 'https://careersatagoda.com' },

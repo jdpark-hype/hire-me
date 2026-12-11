@@ -38,7 +38,7 @@ const R_PRODUCT = /product|프로덕트|\bPM\b|\bPO\b|\bTPM\b|서비스 ?기획|
 const R_BD = /business development|사업 ?개발|\bBD\b|partnership|파트너십|제휴|alliance/i;
 const R_SALES = /sales|세일즈|영업|account (executive|manager|director)|\bAE\b|\bSDR\b|\bBDR\b|key account|customer success|고객 성공/i;
 const R_MARKETING = /marketing|마케팅|marketer|마케터|\bbrand\b|브랜드|\bPR\b|홍보|communications?\b|커뮤니케이션|growth/i;
-const R_STRATEGY = /strategy|strategic|전략|사업 ?기획|경영 ?기획|bizops|business operations|corporate development|\bM&A\b|chief of staff/i;
+const R_STRATEGY = /strategy|strategic|consultant|consulting|컨설턴트|컨설팅|전략|사업 ?기획|경영 ?기획|bizops|business operations|corporate development|\bM&A\b|chief of staff/i;
 
 /** 제목으로 직군을 정합니다. 모으지 않는 직군이면 null. */
 export function roleOf(title: string): Role | null {
@@ -113,6 +113,8 @@ export const PROBE: { slug: string; company: string }[] = [
   { slug: 'vuno', company: '뷰노' },
   { slug: 'watcha', company: '왓챠' },
   { slug: 'zigbang', company: '직방' },
+  { slug: 'anthropic', company: '앤트로픽' },
+  { slug: 'xai', company: 'xAI' },
 ];
 
 // Ashby 공개 채용 API를 쓰는 회사 중 서울 근무 공고가 있는 곳
