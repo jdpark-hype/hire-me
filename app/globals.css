@@ -151,3 +151,12 @@ details.transcript pre{white-space:pre-wrap;font-family:var(--body);margin:8px 0
 .rec-fb button:hover{border-color:var(--accent)}
 .rec-fb .chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .rec-fb .chips .rec-note{flex-basis:100%}
+
+/* 추천 로딩 */
+.recs.loading{gap:10px}
+.load-line{font-size:14px;color:var(--accent);font-weight:600;animation:fadeUp .35s ease}
+.load-line::after{content:'';display:inline-block;width:1.2em;text-align:left;animation:dots 1.2s steps(4) infinite}
+.skel{height:86px;border-radius:12px;background:linear-gradient(90deg,rgba(127,127,127,.08) 25%,rgba(127,127,127,.18) 50%,rgba(127,127,127,.08) 75%);background-size:200% 100%;animation:shimmer 1.2s linear infinite}
+@keyframes shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes dots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}

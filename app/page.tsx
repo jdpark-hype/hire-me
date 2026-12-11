@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { EXAMPLES, GREETING, TOPICS, parseProfile, strList, visible, type Msg, type Profile } from '@/lib/prompt';
+import { EXAMPLES, GREETING, TOPICS, parseProfile, strList, visible, type Msg, type Profile, type RecItem } from '@/lib/prompt';
 
 type Consent = 'save' | 'local' | null;
 type Saved = {
@@ -21,7 +21,32 @@ type Saved = {
   recsAt?: string | null;
   feedback?: Record<string, { v: 'like' | 'dislike'; reason?: string; company?: string; title?: string }>;
 };
-type Rec = { id: string; company: string; title: string; location: string | null; employment: string | null; reason: string; tradeoff: string };
+type Rec = RecItem;
+const LOADING_LINES = [
+  '모아 둔 공고를 살펴보고 있어요',
+  '원하시는 직군 공고만 추리고 있어요',
+  '조건에 맞게 좁히고 있어요',
+  '피하고 싶은 곳은 걸러내고 있어요',
+  '경력과 맞는 레벨인지 보고 있어요',
+  '추천 이유를 정리하고 있어요',
+];
+
+/** 추천 묶음 메시지를 모델이 읽을 수 있는 짧은 글로 바꾸고, 같은 역할이 이어지면 합칩니다. */
+function forModel(msgs: Msg[]): Msg[] {
+  const out: Msg[] = [];
+  for (const m of msgs) {
+    const content = m.recs
+      ? m.recs.length
+        ? '[추천한 포지션] ' + m.recs.map((r) => `${r.company} - ${r.title}`).join(' / ')
+        : '[추천한 포지션] 맞는 공고가 없었어요'
+      : m.content;
+    const last = out[out.length - 1];
+    if (last && last.role === m.role) last.content = `${last.content}\n${content}`.slice(0, 3900);
+    else out.push({ role: m.role, content: content.slice(0, 3900), at: m.at ?? null });
+  }
+  return out;
+}
+
 const DISLIKE_REASONS = ['회사 규모·단계가 안 맞아요', '업종·도메인이 안 맞아요', '직무가 달라요', '레벨·연차가 안 맞아요', '근무지·근무 형태가 안 맞아요', '회사 자체가 끌리지 않아요'];
 type SaveState = 'ok' | 'local' | 'fail';
 
@@ -96,6 +121,13 @@ export default function Page() {
   const [tipOpen, setTipOpen] = useState(false);
   const [recState, setRecState] = useState<'idle' | 'loading' | 'empty' | 'nopool' | 'error'>('idle');
   const [recErr, setRecErr] = useState('');
+  const [loadLine, setLoadLine] = useState(0);
+  useEffect(() => {
+    if (recState !== 'loading') return;
+    setLoadLine(0);
+    const t = setInterval(() => setLoadLine((i) => Math.min(i + 1, LOADING_LINES.length - 1)), 1600);
+    return () => clearInterval(t);
+  }, [recState]);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const logRef = useRef<HTMLDivElement>(null);
@@ -111,6 +143,9 @@ export default function Page() {
       const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (raw && raw.v === 1 && typeof raw.sid === 'string' && Array.isArray(raw.msgs)) loaded = raw as Saved;
     } catch {}
+    if (loaded && loaded.recs?.length && !loaded.msgs.some((m) => m.recs)) {
+      loaded = { ...loaded, msgs: [...loaded.msgs, { role: 'assistant', content: '', recs: loaded.recs, at: loaded.recsAt ?? null }] };
+    }
     const init = loaded ?? fresh();
     setS(init);
     setSaveState(init.consent === 'save' ? 'ok' : 'local');
@@ -129,7 +164,7 @@ export default function Page() {
   useEffect(() => {
     const el = logRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [s?.msgs.length, streaming, notice]);
+  }, [s?.msgs.length, streaming, notice, recState]);
 
   const grow = () => {
     const el = inputRef.current;
@@ -175,7 +210,7 @@ export default function Page() {
           consent: withUser.consent === 'save',
           consentAt: withUser.consentAt,
           startedAt: withUser.startedAt,
-          messages: withUser.msgs,
+          messages: forModel(withUser.msgs),
           profile: withUser.profile ?? {},
           resume: withUser.resume ?? null,
         }),
@@ -224,7 +259,7 @@ export default function Page() {
       if (withUser.consent === 'save') setSaveState(saved ? 'ok' : 'fail');
       speak(reply);
       // 세 주제가 처음 다 채워지면(도중에 미리 본 추천이 있어도) 완성된 프로필로 다시 추천합니다.
-      if (profile && profile.done === true && withUser.profile?.done !== true) recommend(next);
+      if (profile && ((profile.done === true && withUser.profile?.done !== true) || profile.rerec === true)) recommend(next);
     } catch {
       rollback();
     } finally {
@@ -248,6 +283,7 @@ export default function Page() {
           profile: cur.profile ?? {},
           resume: cur.resume ?? null,
           feedback: Object.entries(cur.feedback ?? {}).map(([id, f]) => ({ id, ...f })),
+          shown: cur.msgs.flatMap((m) => (m.recs ?? []).map((r) => r.id)).slice(-30),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -256,13 +292,20 @@ export default function Page() {
         setRecState(data.error === 'no_jobs' ? 'nopool' : 'error');
         return;
       }
-      if (data.recs.length === 0) {
-        setRecState(data.pool === 0 ? 'nopool' : 'empty');
+      const list = data.recs as Rec[];
+      if (list.length === 0 && data.pool === 0) {
+        setRecState('nopool');
         return;
       }
       setS((prev) => {
         if (!prev || prev.sid !== cur.sid) return prev;
-        const next = { ...prev, recs: data.recs as Rec[], recsAt: new Date().toISOString() };
+        const now = new Date().toISOString();
+        const next: Saved = {
+          ...prev,
+          msgs: [...prev.msgs, { role: 'assistant', content: '', recs: list, at: now }],
+          recs: list.length ? list : prev.recs,
+          recsAt: list.length ? now : prev.recsAt,
+        };
         try {
           localStorage.setItem(KEY, JSON.stringify(next));
         } catch {}
@@ -434,7 +477,8 @@ export default function Page() {
   // 이력서를 올렸으면 이력서로 만든 답변 초안을, 아니면 일반 예시를 보여줍니다.
   const drafts = s?.resume && p.done !== true ? strList(p.suggest, 2) : [];
   const examples = !busy && !input && streaming === null ? (drafts.length ? drafts : nextTopic ? EXAMPLES[nextTopic.k] : null) : null;
-  const recs = s?.recs ?? [];
+  const firstRec = s?.msgs.findIndex((x) => x.recs) ?? -1;
+  const hasRecs = firstRec >= 0;
   const canRecommend = !!s && (covered.length >= 1 || !!s.resume) && !busy;
   const left = TOPICS.length - covered.length;
   const saveText =
@@ -486,21 +530,10 @@ export default function Page() {
           </button>
           <div className="log" ref={logRef} aria-live="polite">
             <div className="msg a"><span className="who">제임스</span>{GREETING}</div>
-            {s?.msgs.map((m, i) => (
-              <div key={i} className={'msg ' + (m.role === 'user' ? 'u' : 'a')}>
-                {m.role !== 'user' && <span className="who">제임스</span>}
-                {m.content}
-              </div>
-            ))}
-            {streaming !== null && (
-              <div className={'msg a' + (streaming ? '' : ' wait')}>
-                <span className="who">제임스</span>
-                {streaming || '생각하고 있어요…'}
-              </div>
-            )}
-            {(recs.length > 0 || canRecommend || recState !== 'idle') && (
-              <div className="recs">
-                {p.done === true && str(p.intro) && (
+            {s?.msgs.map((m, i) =>
+              m.recs ? (
+                <div key={i} className="recs">
+                {i === firstRec && p.done === true && str(p.intro) && (
                   <div className="intro">
                     <div className="intro-head">
                       <strong>면접에서 쓸 자기소개</strong>
@@ -510,10 +543,10 @@ export default function Page() {
                     <span className="rec-note">말씀하신 사실로만 썼어요. 내 말투로 고쳐서 쓰세요.{copyMsg ? ` ${copyMsg}` : ''}</span>
                   </div>
                 )}
-                {recs.length > 0 && (
-                  <>
-                    <strong>제임스가 고른 포지션 {recs.length}개</strong>
-                    {recs.map((r) => (
+                  {m.recs.length > 0 ? (
+                    <>
+                      <strong>제임스가 고른 포지션 {m.recs.length}개</strong>
+                    {m.recs.map((r) => (
                       <div key={r.id} className="rec">
                         <div className="rec-meta">
                           {r.company}
@@ -555,23 +588,38 @@ export default function Page() {
                         </a>
                       </div>
                     ))}
-                    <span className="rec-note">
-                      회사 채용 페이지에 공개된 공고 중에서 골랐어요. 마감 여부는 원문에서 확인해 주세요.
-                    </span>
-                  </>
-                )}
-                {recState === 'loading' && <span className="rec-note">맞는 포지션을 찾고 있어요…</span>}
-                {recState === 'empty' && (
-                  <span className="rec-note">지금 모아 둔 공고 중에는 딱 맞는 자리가 없어요. 조건을 더 이야기해 주시면 다시 찾아볼게요.</span>
-                )}
-                {recState === 'nopool' && <span className="rec-note">추천할 공고를 아직 모으는 중이에요. 조금 뒤에 다시 눌러 주세요.</span>}
-                {recState === 'error' && <span className="rec-note">포지션을 불러오지 못했어요. 다시 눌러 주세요.{recErr ? ` (${recErr})` : ''}</span>}
-                {canRecommend && recState !== 'loading' && (
-                  <button type="button" className="ghost rec-btn" onClick={() => recommend()}>
-                    {recs.length > 0 ? '지금까지 이야기로 다시 추천받기' : '지금까지 이야기로 포지션 추천받기'}
-                  </button>
-                )}
+                      <span className="rec-note">회사 채용 페이지에 공개된 공고 중에서 골랐어요. 마감 여부는 원문에서 확인해 주세요.</span>
+                    </>
+                  ) : (
+                    <span className="rec-note">지금 모아 둔 공고 중에는 딱 맞는 자리가 없어요. 조건을 더 이야기해 주시면 다시 찾아볼게요.</span>
+                  )}
+                </div>
+              ) : (
+                <div key={i} className={'msg ' + (m.role === 'user' ? 'u' : 'a')}>
+                  {m.role !== 'user' && <span className="who">제임스</span>}
+                  {m.content}
+                </div>
+              ),
+            )}
+            {streaming !== null && (
+              <div className={'msg a' + (streaming ? '' : ' wait')}>
+                <span className="who">제임스</span>
+                {streaming || '생각하고 있어요…'}
               </div>
+            )}
+            {recState === 'loading' && (
+              <div className="recs loading" aria-live="polite">
+                <span className="load-line" key={loadLine}>{LOADING_LINES[loadLine]}</span>
+                <div className="skel" />
+                <div className="skel" />
+              </div>
+            )}
+            {recState === 'nopool' && <span className="rec-note">추천할 공고를 아직 모으는 중이에요. 조금 뒤에 다시 눌러 주세요.</span>}
+            {recState === 'error' && <span className="rec-note">포지션을 불러오지 못했어요. 다시 눌러 주세요.{recErr ? ` (${recErr})` : ''}</span>}
+            {canRecommend && recState !== 'loading' && streaming === null && (
+              <button type="button" className="ghost rec-btn" onClick={() => recommend()}>
+                {hasRecs ? '다른 포지션 다시 추천받기' : '지금까지 이야기로 포지션 추천받기'}
+              </button>
             )}
             {notice && <div className="notice" role="status">{notice}</div>}
           </div>
@@ -641,7 +689,7 @@ export default function Page() {
             )}
             {chosen && !needsResume && (
               <>
-                {canRecommend && p.done !== true && recs.length === 0 && recState !== 'loading' && (
+                {canRecommend && p.done !== true && !hasRecs && recState !== 'loading' && (
                   <button
                     type="button"
                     className="early"

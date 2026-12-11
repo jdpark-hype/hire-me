@@ -9,6 +9,7 @@ const INSTRUCTIONS = [
   '당신은 한국 직장인을 위한 커리어 에이전트 제임스입니다. 아래 후보자 프로필과 공고 목록을 보고, 이 사람에게 정말 맞는 공고만 최대 5개 고르세요.',
   '기준: 후보자가 원하는 다음 자리와 조건, 옮기려는 이유에 맞는지가 가장 중요합니다. 피하고 싶다고 한 유형은 고르지 않습니다. 경력과 연차에 비해 너무 낮거나 높은 자리도 고르지 않습니다.',
   'feedback이 있으면: 별로라고 한 공고와 같은 이유에 걸리는 공고는 고르지 않고, 관심 있다고 한 공고와 비슷한 방향을 우선합니다.',
+  'already_shown에 있는 공고는 이미 보여 준 것이니, 새 조건에 여전히 가장 잘 맞는 게 아니라면 다시 고르지 말고 새 공고를 우선합니다.',
   '대화 도중이라 프로필이 비어 있는 항목이 많을 수 있습니다. 그때는 지금 하는 일과 경력에 비추어 자연스러운 다음 자리를 고르고, 원하는 조건을 아직 모른다는 점을 tradeoff에 적습니다.',
   '맞는 공고가 3개 미만이면 맞는 것만 고르고, 하나도 없으면 빈 목록을 냅니다. 억지로 채우지 않습니다.',
   'reason: 이 사람의 경력이나 바람과 공고가 어디서 맞는지 해요체 한두 문장. 프로필에 있는 사실만 근거로 씁니다.',
@@ -93,7 +94,15 @@ export async function POST(req: Request) {
   if (error) return fail(503, 'no_jobs');
   if (!jobs || jobs.length === 0) return Response.json({ recs: [], pool: 0 });
 
-  const pool = (jobs as any[]).filter((j) => !disliked.has(j.id));
+  // 피하고 싶다고 한 회사 이름이 들어간 공고는 모델에 넘기기 전에 뺍니다(예: "토스는 빼줘" → 토스, 토스뱅크 …).
+  const STOP = new Set(['회사', '조직', '특별히 없음', 'AI', '서울', '대기업', '중견기업', '스타트업', '초기', '야근', '문화', '없음', '특별히', '제외', '피하고', '싶어요', '포지션', '역할', '직무', '외국계', '공고']);
+  const avoidText = flat(p.avoid);
+  const avoidTokens = (avoidText.match(/[가-힣A-Za-z0-9]{2,}/g) || []).filter((t) => !STOP.has(t));
+  const avoided = (company: string) =>
+    !!company && avoidTokens.some((t) => company.includes(t));
+  const shown = new Set(Array.isArray(body?.shown) ? body.shown.filter((x: unknown) => typeof x === 'string').slice(0, 30) : []);
+  const pool = (jobs as any[]).filter((j) => !disliked.has(j.id) && !avoided(String(j.company || '')));
+  if (!pool.length) return Response.json({ recs: [], pool: jobs.length });
   const cut = pool.length > 100 ? 200 : 450;
   const lines = pool.map(
     (j) =>
@@ -116,6 +125,7 @@ export async function POST(req: Request) {
             `<profile>\n${profileJson}\n</profile>\n` +
             (resume ? `<resume>\n${resume}\n</resume>\n` : '') +
             (fbText ? `<feedback>\n${fbText}\n</feedback>\n` : '') +
+            (shown.size ? `<already_shown>\n${[...shown].join('\n')}\n</already_shown>\n` : '') +
             `<jobs>\n${lines.join('\n')}\n</jobs>`,
         },
       ],
