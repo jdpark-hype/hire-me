@@ -60,6 +60,39 @@ export const GREENHOUSE_BOARDS: { board: string; company: string }[] = [
   { board: 'furiosaai', company: '퓨리오사AI' },
 ];
 
+// 공개 채용 API(Greenhouse·Lever·Ashby)를 쓰는지 모르는 후보 회사.
+// 수집할 때 세 곳을 차례로 확인해서 한국 근무 공고가 나오는 곳만 씁니다. 없는 곳은 조용히 건너뜁니다.
+export const PROBE: { slug: string; company: string }[] = [
+  { slug: 'hyperconnect', company: '하이퍼커넥트' },
+  { slug: 'bucketplace', company: '오늘의집' },
+  { slug: 'socar', company: '쏘카' },
+  { slug: 'banksalad', company: '뱅크샐러드' },
+  { slug: 'rebellions', company: '리벨리온' },
+  { slug: 'devsisters', company: '데브시스터즈' },
+  { slug: 'lunit', company: '루닛' },
+  { slug: 'upstage', company: '업스테이지' },
+  { slug: '42dot', company: '포티투닷' },
+  { slug: 'liner', company: '라이너' },
+  { slug: 'wrtn', company: '뤼튼' },
+  { slug: 'scatterlab', company: '스캐터랩' },
+  { slug: 'nota', company: '노타' },
+  { slug: 'makinarocks', company: '마키나락스' },
+  { slug: 'channelcorp', company: '채널코퍼레이션' },
+  { slug: 'ably', company: '에이블리' },
+  { slug: 'myrealtrip', company: '마이리얼트립' },
+  { slug: 'yanolja', company: '야놀자' },
+  { slug: 'musinsa', company: '무신사' },
+  { slug: 'dunamu', company: '두나무' },
+  { slug: 'riiid', company: '뤼이드' },
+  { slug: 'class101', company: '클래스101' },
+  { slug: 'spoonlabs', company: '스푼랩스' },
+  { slug: 'flexteam', company: '플렉스' },
+  { slug: 'agoda', company: '아고다' },
+  { slug: 'vuno', company: '뷰노' },
+  { slug: 'watcha', company: '왓챠' },
+  { slug: 'zigbang', company: '직방' },
+];
+
 // Ashby 공개 채용 API를 쓰는 회사 중 서울 근무 공고가 있는 곳
 export const ASHBY_ORGS: { org: string; company: string }[] = [
   { org: 'twelve-labs', company: '트웰브랩스' },
@@ -138,6 +171,54 @@ async function ashby(org: string, company: string): Promise<Job[]> {
     });
   }
   return out;
+}
+
+async function lever(slug: string, company: string): Promise<Job[]> {
+  const data = await getJson(`https://api.lever.co/v0/postings/${slug}?mode=json`);
+  const out: Job[] = [];
+  for (const j of Array.isArray(data) ? data : []) {
+    if (!j?.id || typeof j?.text !== 'string' || typeof j?.hostedUrl !== 'string') continue;
+    const locs = [j.categories?.location, ...(Array.isArray(j.categories?.allLocations) ? j.categories.allLocations : [])].filter(
+      (x) => typeof x === 'string',
+    );
+    const kr = locs.find((x: string) => KOREA.test(x));
+    if (!kr) continue;
+    const role = roleOf(j.text);
+    if (!role || !j.hostedUrl.startsWith('https://')) continue;
+    out.push({
+      id: `lever:${slug}:${j.id}`,
+      source: 'lever',
+      company,
+      title: j.text.trim(),
+      location: kr,
+      employment: typeof j.categories?.commitment === 'string' ? j.categories.commitment : null,
+      url: j.hostedUrl,
+      snippet: typeof j.descriptionPlain === 'string' ? toText(j.descriptionPlain) : null,
+      role,
+    });
+  }
+  return out;
+}
+
+/** 후보 회사가 어느 채용 API를 쓰는지 모르면 세 곳을 차례로 봅니다. 404 는 '그 API를 안 씀'으로 보고 넘어갑니다. */
+async function probe(slug: string, company: string): Promise<{ jobs: Job[]; via: string } | null> {
+  const tries: [string, () => Promise<Job[]>][] = [
+    ['greenhouse', () => greenhouse(slug, company)],
+    ['lever', () => lever(slug, company)],
+    ['ashby', () => ashby(slug, company)],
+  ];
+  let found: { jobs: Job[]; via: string } | null = null;
+  for (const [via, fn] of tries) {
+    try {
+      const got = await fn();
+      if (got.length) return { jobs: got, via };
+      found ??= { jobs: got, via }; // 게시판은 있는데 한국 제품팀 공고가 없음: 다른 API도 마저 봅니다
+    } catch (e) {
+      const m = e instanceof Error ? e.message : '';
+      if (!/^(404|400|403|410)\b/.test(m)) throw e;
+    }
+  }
+  return found;
 }
 
 const meta = (job: any, needle: string) =>
@@ -239,6 +320,22 @@ export async function collectAll(): Promise<{ jobs: Job[]; report: Record<string
     } catch (e) {
       report[company] = `실패: ${e instanceof Error ? e.message.slice(0, 80) : 'error'}`;
     }
+  }
+  // 후보 회사는 4곳씩 나눠 동시에 확인합니다.
+  for (let i = 0; i < PROBE.length; i += 4) {
+    await Promise.all(
+      PROBE.slice(i, i + 4).map(async ({ slug, company }) => {
+        try {
+          const r = await probe(slug, company);
+          if (!r || !r.jobs.length) return; // 공고가 없으면 보고서에 넣지 않음
+          jobs.push(...r.jobs);
+          report[company] = `${r.jobs.length}건`;
+          okPrefixes.push(`${r.via}:${slug}`);
+        } catch (e) {
+          report[company] = `실패: ${e instanceof Error ? e.message.slice(0, 60) : 'error'}`;
+        }
+      }),
+    );
   }
   try {
     const got = await toss();

@@ -49,7 +49,8 @@ export const EXAMPLES: Record<string, string[]> = {
 
 export type RecItem = { id: string; company: string; title: string; location: string | null; employment: string | null; reason: string; tradeoff: string };
 /** recs 가 있으면 화면에 추천 카드 묶음으로 그리는 메시지입니다(모델에는 content 요약만 넘깁니다). */
-export type Msg = { role: 'user' | 'assistant'; content: string; at?: string | null; recs?: RecItem[] };
+export type CoItem = { id: string; name: string; stage: string; industry: string; reason: string };
+export type Msg = { role: 'user' | 'assistant'; content: string; at?: string | null; recs?: RecItem[]; companies?: CoItem[] };
 export type Profile = Record<string, unknown>;
 
 export function visible(full: string): string {

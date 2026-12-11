@@ -160,3 +160,6 @@ details.transcript pre{white-space:pre-wrap;font-family:var(--body);margin:8px 0
 @keyframes shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
 @keyframes fadeUp{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @keyframes dots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
+
+.co-head{margin-top:14px;display:block}
+.rec.co{border-style:dashed}

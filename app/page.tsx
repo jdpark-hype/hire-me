@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { EXAMPLES, GREETING, TOPICS, parseProfile, strList, visible, type Msg, type Profile, type RecItem } from '@/lib/prompt';
+import { EXAMPLES, GREETING, TOPICS, parseProfile, strList, visible, type Msg, type Profile, type RecItem, type CoItem } from '@/lib/prompt';
 
 type Consent = 'save' | 'local' | null;
 type Saved = {
@@ -36,9 +36,10 @@ function forModel(msgs: Msg[]): Msg[] {
   const out: Msg[] = [];
   for (const m of msgs) {
     const content = m.recs
-      ? m.recs.length
-        ? '[추천한 포지션] ' + m.recs.map((r) => `${r.company} - ${r.title}`).join(' / ')
-        : '[추천한 포지션] 맞는 공고가 없었어요'
+      ? (m.recs.length
+          ? '[추천한 포지션] ' + m.recs.map((r) => `${r.company} - ${r.title}`).join(' / ')
+          : '[추천한 포지션] 맞는 공고가 없었어요') +
+        (m.companies?.length ? ` [추천한 회사] ${m.companies.map((c) => c.name).join(' / ')}` : '')
       : m.content;
     const last = out[out.length - 1];
     if (last && last.role === m.role) last.content = `${last.content}\n${content}`.slice(0, 3900);
@@ -293,7 +294,8 @@ export default function Page() {
         return;
       }
       const list = data.recs as Rec[];
-      if (list.length === 0 && data.pool === 0) {
+      const cos = (Array.isArray(data.companies) ? data.companies : []) as CoItem[];
+      if (list.length === 0 && cos.length === 0 && data.pool === 0) {
         setRecState('nopool');
         return;
       }
@@ -302,7 +304,7 @@ export default function Page() {
         const now = new Date().toISOString();
         const next: Saved = {
           ...prev,
-          msgs: [...prev.msgs, { role: 'assistant', content: '', recs: list, at: now }],
+          msgs: [...prev.msgs, { role: 'assistant', content: '', recs: list, companies: cos, at: now }],
           recs: list.length ? list : prev.recs,
           recsAt: list.length ? now : prev.recsAt,
         };
@@ -592,6 +594,27 @@ export default function Page() {
                     </>
                   ) : (
                     <span className="rec-note">지금 모아 둔 공고 중에는 딱 맞는 자리가 없어요. 조건을 더 이야기해 주시면 다시 찾아볼게요.</span>
+                  )}
+                  {m.companies && m.companies.length > 0 && (
+                    <>
+                      <strong className="co-head">{m.recs.length ? '이런 회사도 잘 맞아요' : '대신 이런 회사가 잘 맞아요'}</strong>
+                      {m.companies.map((c) => (
+                        <div key={c.id} className="rec co">
+                          <div className="rec-meta">{c.stage} · {c.industry}</div>
+                          <div className="rec-title">{c.name}</div>
+                          {c.reason && <p>{c.reason}</p>}
+                          <a
+                            className="rec-link"
+                            href={`/api/go?c=${encodeURIComponent(c.id)}&s=${s?.sid ?? ''}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            채용 페이지 보기
+                          </a>
+                        </div>
+                      ))}
+                      <span className="rec-note">지금 열린 공고가 없을 수도 있어요. 채용 페이지에서 관심 등록을 해 두면 좋아요.</span>
+                    </>
                   )}
                 </div>
               ) : (
