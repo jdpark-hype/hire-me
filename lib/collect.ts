@@ -115,6 +115,89 @@ export const PROBE: { slug: string; company: string }[] = [
   { slug: 'zigbang', company: '직방' },
   { slug: 'anthropic', company: '앤트로픽' },
   { slug: 'xai', company: 'xAI' },
+  // 서울에 조직이 있거나 있을 수 있는 글로벌 회사와 국내 스타트업(공개 API가 없으면 자동으로 건너뜀)
+  { slug: 'stripe', company: 'Stripe' },
+  { slug: 'databricks', company: 'Databricks' },
+  { slug: 'datadog', company: 'Datadog' },
+  { slug: 'cloudflare', company: 'Cloudflare' },
+  { slug: 'mongodb', company: 'MongoDB' },
+  { slug: 'snowflake', company: 'Snowflake' },
+  { slug: 'figma', company: 'Figma' },
+  { slug: 'notion', company: 'Notion' },
+  { slug: 'airbnb', company: 'Airbnb' },
+  { slug: 'coinbase', company: 'Coinbase' },
+  { slug: 'okta', company: 'Okta' },
+  { slug: 'elastic', company: 'Elastic' },
+  { slug: 'twilio', company: 'Twilio' },
+  { slug: 'gitlab', company: 'GitLab' },
+  { slug: 'hashicorp', company: 'HashiCorp' },
+  { slug: 'confluent', company: 'Confluent' },
+  { slug: 'samsara', company: 'Samsara' },
+  { slug: 'unity3d', company: 'Unity' },
+  { slug: 'roblox', company: 'Roblox' },
+  { slug: 'riotgames', company: '라이엇게임즈' },
+  { slug: 'scaleai', company: 'Scale AI' },
+  { slug: 'perplexity', company: 'Perplexity' },
+  { slug: 'cohere', company: 'Cohere' },
+  { slug: 'elevenlabs', company: 'ElevenLabs' },
+  { slug: 'mistral', company: 'Mistral AI' },
+  { slug: 'deel', company: 'Deel' },
+  { slug: 'rippling', company: 'Rippling' },
+  { slug: 'canva', company: 'Canva' },
+  { slug: 'binance', company: 'Binance' },
+  { slug: 'okx', company: 'OKX' },
+  { slug: 'bytedance', company: 'ByteDance' },
+  { slug: 'tiktok', company: 'TikTok' },
+  { slug: 'duolingo', company: 'Duolingo' },
+  { slug: 'discord', company: 'Discord' },
+  { slug: 'reddit', company: 'Reddit' },
+  { slug: 'pinterest', company: 'Pinterest' },
+  { slug: 'lyft', company: 'Lyft' },
+  { slug: 'doordash', company: 'DoorDash' },
+  { slug: 'instacart', company: 'Instacart' },
+  { slug: 'asana', company: 'Asana' },
+  { slug: 'atlassian', company: 'Atlassian' },
+  { slug: 'zendesk', company: 'Zendesk' },
+  { slug: 'hubspot', company: 'HubSpot' },
+  { slug: 'braze', company: 'Braze' },
+  { slug: 'amplitude', company: 'Amplitude' },
+  { slug: 'appsflyer', company: 'AppsFlyer' },
+  { slug: 'thetradedesk', company: 'The Trade Desk' },
+  { slug: 'criteo', company: 'Criteo' },
+  { slug: 'snowplow', company: 'Snowplow' },
+  { slug: 'vercel', company: 'Vercel' },
+  { slug: 'supabase', company: 'Supabase' },
+  { slug: 'retool', company: 'Retool' },
+  { slug: 'airtable', company: 'Airtable' },
+  { slug: 'zapier', company: 'Zapier' },
+  { slug: 'nuro', company: 'Nuro' },
+  { slug: 'waymo', company: 'Waymo' },
+  { slug: 'rivian', company: 'Rivian' },
+  { slug: 'lucidmotors', company: 'Lucid' },
+  { slug: 'spacex', company: 'SpaceX' },
+  { slug: 'anduril', company: 'Anduril' },
+  { slug: 'palantir', company: 'Palantir' },
+  { slug: 'anysphere', company: 'Cursor' },
+  { slug: 'huggingface', company: 'Hugging Face' },
+  { slug: 'runwayml', company: 'Runway' },
+  { slug: 'nexon', company: '넥슨' },
+  { slug: 'netmarble', company: '넷마블' },
+  { slug: 'hybecorp', company: '하이브' },
+  { slug: 'naverlabs', company: '네이버랩스' },
+  { slug: 'linecorp', company: '라인' },
+  { slug: 'mathpresso', company: '매스프레소' },
+  { slug: 'qanda', company: '콴다' },
+  { slug: 'dable', company: '데이블' },
+  { slug: 'buzzvil', company: '버즈빌' },
+  { slug: 'ab180', company: 'AB180' },
+  { slug: 'hyperithm', company: '하이퍼리즘' },
+  { slug: 'dsrv', company: 'DSRV' },
+  { slug: 'lablup', company: '래블업' },
+  { slug: 'friendliai', company: 'FriendliAI' },
+  { slug: 'squeezebits', company: '스퀴즈비츠' },
+  { slug: 'deepx', company: '딥엑스' },
+  { slug: 'bearrobotics', company: '베어로보틱스' },
+  { slug: 'doctornow', company: '닥터나우' },
 ];
 
 // Ashby 공개 채용 API를 쓰는 회사 중 서울 근무 공고가 있는 곳
@@ -127,7 +210,7 @@ export const ASHBY_ORGS: { org: string; company: string }[] = [
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function getJson(url: string): Promise<any> {
-  const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, cache: 'no-store' });
+  const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, cache: 'no-store', signal: AbortSignal.timeout(20000) });
   if (!res.ok) throw new Error(`${res.status} ${url}`);
   return res.json();
 }
@@ -349,9 +432,15 @@ export async function collectAll(): Promise<{ jobs: Job[]; report: Record<string
     }
   }
   // 후보 회사는 4곳씩 나눠 동시에 확인합니다.
-  for (let i = 0; i < PROBE.length; i += 4) {
+  const deadline = Date.now() + 200_000; // 함수 제한 시간(300초) 안에 끝내도록, 넘으면 남은 후보는 다음 수집 때 봅니다
+  let skipped = 0;
+  for (let i = 0; i < PROBE.length; i += 6) {
+    if (Date.now() > deadline) {
+      skipped = PROBE.length - i;
+      break;
+    }
     await Promise.all(
-      PROBE.slice(i, i + 4).map(async ({ slug, company }) => {
+      PROBE.slice(i, i + 6).map(async ({ slug, company }) => {
         try {
           const r = await probe(slug, company);
           if (!r || !r.jobs.length) return; // 공고가 없으면 보고서에 넣지 않음
@@ -364,6 +453,7 @@ export async function collectAll(): Promise<{ jobs: Job[]; report: Record<string
       }),
     );
   }
+  if (skipped) report['건너뜀'] = `후보 ${skipped}곳(시간 초과)`;
   try {
     const got = await toss();
     jobs.push(...got);

@@ -19,5 +19,39 @@ export async function GET(req: Request) {
   const bySid = new Map<string, any[]>();
   for (const f of fb || []) bySid.set(f.sid, [...(bySid.get(f.sid) || []), f]);
   const sessions = (data || []).map((r: any) => ({ ...r, feedback: bySid.get(r.id) || [] }));
-  return Response.json({ sessions }, { headers: { 'Cache-Control': 'no-store' } });
+  // 퍼널: 익명 이용 기록 + 클릭 + 반응을 sid 기준으로 셉니다.
+  const [{ data: ev }, { data: clicks }] = await Promise.all([
+    supa.from('events').select('name, sid, ref, value').order('at').limit(50000),
+    supa.from('job_clicks').select('sid, job_id').limit(50000),
+  ]);
+  const set = (name: string) => new Set((ev || []).filter((e: any) => e.name === name).map((e: any) => e.sid));
+  const started = set('start');
+  const answered = set('answer');
+  const sawRecs = new Set((ev || []).filter((e: any) => e.name === 'recs' && e.value !== '0').map((e: any) => e.sid));
+  const clicked = new Set((clicks || []).map((c: any) => c.sid).filter(Boolean));
+  const liked = new Set((fb || []).filter((f: any) => f.verdict === 'like').map((f: any) => f.sid));
+  const novel = new Map<string, string>();
+  for (const e of ev || []) if ((e as any).name === 'novel') novel.set((e as any).sid, (e as any).value);
+  const refOf = new Map<string, string>();
+  for (const e of ev || []) if ((e as any).ref && !refOf.has((e as any).sid)) refOf.set((e as any).sid, (e as any).ref);
+  const byRef: Record<string, { start: number; recs: number; click: number }> = {};
+  for (const sid of started) {
+    const r = refOf.get(sid) || '(없음)';
+    byRef[r] ??= { start: 0, recs: 0, click: 0 };
+    byRef[r].start++;
+    if (sawRecs.has(sid)) byRef[r].recs++;
+    if (clicked.has(sid)) byRef[r].click++;
+  }
+  const funnel = {
+    start: started.size,
+    answer: answered.size,
+    recs: sawRecs.size,
+    click: [...sawRecs].filter((x) => clicked.has(x)).length,
+    like: [...sawRecs].filter((x) => liked.has(x)).length,
+    novelYes: [...novel.values()].filter((v) => v === 'yes').length,
+    novelNo: [...novel.values()].filter((v) => v === 'no').length,
+    clicksTotal: (clicks || []).length,
+    byRef,
+  };
+  return Response.json({ sessions, funnel }, { headers: { 'Cache-Control': 'no-store' } });
 }

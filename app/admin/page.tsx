@@ -39,6 +39,7 @@ export default function Admin() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [msg, setMsg] = useState('');
   const [collectMsg, setCollectMsg] = useState('');
+  const [funnel, setFunnel] = useState<any>(null);
 
   async function collect() {
     setCollectMsg('공고를 모으는 중이에요. 1~2분 걸릴 수 있어요.');
@@ -64,7 +65,9 @@ export default function Admin() {
         const d = await res.json().catch(() => ({}));
         return setMsg(`불러오지 못했어요. (${res.status}${d.detail ? ': ' + d.detail : ''})`);
       }
-      setRows((await res.json()).sessions as Row[]);
+      const d = await res.json();
+      setRows(d.sessions as Row[]);
+      setFunnel(d.funnel ?? null);
       setMsg('');
     } catch {
       setMsg('불러오지 못했어요. 연결을 확인해 주세요.');
@@ -115,8 +118,29 @@ export default function Admin() {
 
       {rows && (
         <>
+          {funnel && (() => {
+            const pct = (a: number, b: number) => (b ? ` (${Math.round((a / b) * 100)}%)` : '');
+            const nv = funnel.novelYes + funnel.novelNo;
+            return (
+              <div className="sec">
+                <h3>퍼널 (동의 여부와 무관한 익명 집계)</h3>
+                <p>
+                  시작 {funnel.start}명 → 첫 답변 {funnel.answer}명{pct(funnel.answer, funnel.start)} → 추천 확인 {funnel.recs}명{pct(funnel.recs, funnel.start)} → 원문·채용 페이지 클릭 {funnel.click}명{pct(funnel.click, funnel.recs)}
+                </p>
+                <p>
+                  관심 있어요 1개 이상 {funnel.like}명{pct(funnel.like, funnel.recs)} · 몰랐던 공고 있었어요 {funnel.novelYes}명 / 다 아는 공고 {funnel.novelNo}명{nv ? ` (응답 ${nv}명 중 ${Math.round((funnel.novelYes / nv) * 100)}%)` : ''} · 총 클릭 {funnel.clicksTotal}회
+                </p>
+                <p>
+                  유입별:{' '}
+                  {Object.entries(funnel.byRef as Record<string, { start: number; recs: number; click: number }>)
+                    .map(([r, v]) => `${r} 시작 ${v.start}·추천 ${v.recs}·클릭 ${v.click}`)
+                    .join(' / ') || '아직 없어요'}
+                </p>
+              </div>
+            );
+          })()}
           <p>
-            저장에 동의한 대화 {n}건, 여섯 주제 완료 {done}건({n ? Math.round((done / n) * 100) : 0}%), 대화당 평균 {avg}턴
+            저장에 동의한 대화 {n}건, 세 주제 완료 {done}건({n ? Math.round((done / n) * 100) : 0}%), 대화당 평균 {avg}턴
           </p>
           <div className="actions">
             <button type="button" className="ghost" onClick={() => download(`james-sessions-${stamp}.json`, JSON.stringify(rows, null, 2), 'application/json')}>

@@ -86,3 +86,17 @@ create table if not exists public.rec_feedback (
 create index if not exists rec_feedback_sid_idx on public.rec_feedback (sid);
 alter table public.rec_feedback enable row level security;
 grant all on public.rec_feedback to service_role;
+
+-- ===== 5차: 익명 이용 기록 (퍼널, 유입 경로, "몰랐던 공고" 응답) =====
+create table if not exists public.events (
+  id     bigint generated always as identity primary key,
+  name   text not null,          -- start | answer | recs | novel
+  sid    uuid not null,
+  ref    text,                   -- ?ref= 로 들어온 유입 표시
+  value  text,
+  at     timestamptz not null default now()
+);
+create index if not exists events_name_idx on public.events (name, at desc);
+alter table public.events enable row level security;
+grant all on public.events to service_role;
+grant all on all sequences in schema public to service_role;

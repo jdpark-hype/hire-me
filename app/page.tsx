@@ -19,6 +19,7 @@ type Saved = {
   resumeStep?: 'ask' | 'done';
   recs?: Rec[] | null;
   recsAt?: string | null;
+  ref?: string | null;
   feedback?: Record<string, { v: 'like' | 'dislike'; reason?: string; company?: string; title?: string }>;
 };
 type Rec = RecItem;
@@ -46,6 +47,18 @@ function forModel(msgs: Msg[]): Msg[] {
     else out.push({ role: m.role, content: content.slice(0, 3900), at: m.at ?? null });
   }
   return out;
+}
+
+/** 내용 없는 익명 이용 기록. 실패해도 무시합니다. */
+function track(name: 'start' | 'answer' | 'recs' | 'novel', sid: string, ref?: string | null, value?: string) {
+  try {
+    fetch('/api/event', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, sid, ref: ref ?? null, value }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch {}
 }
 
 const DISLIKE_REASONS = ['회사 규모·단계가 안 맞아요', '업종·도메인이 안 맞아요', '직무가 달라요', '레벨·연차가 안 맞아요', '근무지·근무 형태가 안 맞아요', '회사 자체가 끌리지 않아요'];
@@ -98,6 +111,7 @@ function fresh(prev?: Saved): Saved {
     resumeStep: 'ask',
     recs: null,
     recsAt: null,
+    ref: prev?.ref ?? null,
   };
 }
 function str(v: unknown): string {
@@ -147,7 +161,15 @@ export default function Page() {
     if (loaded && loaded.recs?.length && !loaded.msgs.some((m) => m.recs)) {
       loaded = { ...loaded, msgs: [...loaded.msgs, { role: 'assistant', content: '', recs: loaded.recs, at: loaded.recsAt ?? null }] };
     }
-    const init = loaded ?? fresh();
+    let init = loaded ?? fresh();
+    // ?ref=이름 으로 들어오면 유입 경로로 기억합니다(처음 한 번).
+    try {
+      const r = new URLSearchParams(window.location.search).get('ref') || '';
+      if (!init.ref && /^[\w가-힣-]{1,40}$/.test(r)) {
+        init = { ...init, ref: r };
+        localStorage.setItem(KEY, JSON.stringify(init));
+      }
+    } catch {}
     setS(init);
     setSaveState(init.consent === 'save' ? 'ok' : 'local');
     const w = window as any;
@@ -195,6 +217,7 @@ export default function Page() {
     setInput('');
     const withUser: Saved = { ...cur, resumeStep: 'done', msgs: [...cur.msgs, { role: 'user', content: textIn, at: new Date().toISOString() }] };
     commit(withUser);
+    if (!cur.msgs.some((m) => m.role === 'user')) track('answer', cur.sid, cur.ref);
     setStreaming('');
     const rollback = (code?: string) => {
       commit(cur);
@@ -313,6 +336,7 @@ export default function Page() {
         } catch {}
         return next;
       });
+      track('recs', cur.sid, cur.ref, String(list.length));
       setRecState('idle');
     } catch (e) {
       setRecErr(e instanceof Error ? e.message.slice(0, 80) : 'network');
@@ -330,6 +354,12 @@ export default function Page() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sid: s.sid, token: s.token, consent: s.consent === 'save', jobId: r.id, verdict: v, reason, company: r.company, title: r.title }),
     }).catch(() => {});
+  }
+
+  function answerNovel(i: number, v: 'yes' | 'no') {
+    if (!s) return;
+    commit({ ...s, msgs: s.msgs.map((m, k) => (k === i ? { ...m, novel: v } : m)) });
+    track('novel', s.sid, s.ref, v);
   }
 
   async function copyText(t: string) {
@@ -374,6 +404,7 @@ export default function Page() {
   function choose(c: 'save' | 'local') {
     if (!s) return;
     commit({ ...s, consent: c, consentAt: c === 'save' ? new Date().toISOString() : null });
+    track('start', s.sid, s.ref);
     setSaveState(c === 'save' ? 'ok' : 'local');
     setTimeout(() => inputRef.current?.focus(), 0);
   }
@@ -406,7 +437,7 @@ export default function Page() {
         });
         if (!res.ok) throw new Error('failed');
       }
-      commit({ ...fresh(), token: s.token });
+      commit({ ...fresh(), token: s.token, ref: s.ref ?? null });
       setSaveState('local');
       setNotice('저장된 기록을 지웠어요. 다시 시작하려면 저장 여부를 골라 주세요.');
     } catch {
@@ -591,6 +622,17 @@ export default function Page() {
                       </div>
                     ))}
                       <span className="rec-note">회사 채용 페이지에 공개된 공고 중에서 골랐어요. 마감 여부는 원문에서 확인해 주세요.</span>
+                      <div className="rec-fb novel">
+                        {m.novel ? (
+                          <span className="rec-note">알려주셔서 고마워요.</span>
+                        ) : (
+                          <div className="chips">
+                            <span className="rec-note">이 중에 몰랐던 공고가 있었나요?</span>
+                            <button type="button" onClick={() => answerNovel(i, 'yes')}>있었어요</button>
+                            <button type="button" onClick={() => answerNovel(i, 'no')}>다 아는 공고예요</button>
+                          </div>
+                        )}
+                      </div>
                     </>
                   ) : (
                     <span className="rec-note">지금 모아 둔 공고 중에는 딱 맞는 자리가 없어요. 조건을 더 이야기해 주시면 다시 찾아볼게요.</span>
