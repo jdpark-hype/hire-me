@@ -521,12 +521,14 @@ export default function Page() {
         ? '지금은 서버에 저장되지 않고 있어요. 대화는 이 브라우저에만 남아요.'
         : '대화는 운영자에게 저장되지 않고 이 브라우저에만 남아요.';
 
+  const showHero = !!s && !chosen && s.msgs.length === 0;
+
   return (
     <div className="app" data-view={view}>
       <header className="top">
         <div className="brand">
           <h1>제임스</h1>
-          <span>이력서 대신 대화로 시작하는 커리어 에이전트</span>
+          <span>3분 대화로 찾는 다음 포지션</span>
         </div>
         {s?.consent === 'save' && (
           <button type="button" className="ghost" onClick={wipe}>
@@ -538,7 +540,49 @@ export default function Page() {
         </button>
       </header>
 
-      <main className="split">
+      {showHero && (
+        <main className="hero">
+          <div className="hero-in">
+            <div className="hero-copy">
+              <h2>3분 이야기하면 맞는 포지션을 골라 드려요</h2>
+              <p className="hero-lead">
+                이력서를 다듬을 필요 없어요. 질문 서너 개에 답하면 제임스가 회사 채용 페이지에 공개된 공고 중에서 맞는 자리를 이유와 함께 골라요.
+              </p>
+              <ol>
+                <li>대표 프로젝트와 원하는 다음 자리를 이야기해요</li>
+                <li>제임스가 한 장 프로필과 면접용 자기소개를 정리해요</li>
+                <li>맞는 포지션과 지원 전에 확인할 점을 받아요</li>
+              </ol>
+              <div className="hero-cta">
+                <button type="button" className="send" onClick={() => choose('save')}>동의하고 시작</button>
+                <button type="button" className="ghost" onClick={() => choose('local')}>저장하지 않고 써보기</button>
+              </div>
+              <p className="hero-fine">
+                저장에 동의하면 대화 내용과 정리된 프로필이 운영자에게 저장되고, 서비스 개선과 분석에 쓰여요. 이름이나 연락처는 받지 않아요. 이력서를
+                올리면 파일은 저장하지 않고 이름과 연락처를 뺀 경력 요약만 남겨요. 주민등록번호, 연락처, 계좌 같은 정보는 적지 말아 주세요. 저장한 기록은
+                내 기록 삭제로 언제든 지울 수 있어요. 어느 쪽을 고르든 답변을 만들기 위해 대화가 AI 모델 제공사(Anthropic)로 전달돼요. 자세한 내용은{' '}
+                <Link href="/privacy">개인정보 처리 안내</Link>에 있어요.
+              </p>
+            </div>
+            <div className="hero-sample" aria-label="추천 예시">
+              <span>이렇게 추천해요 (예시)</span>
+              <div className="rec">
+                <div className="rec-meta">핀테크 스케일업 · 서울 · 정규직</div>
+                <div className="rec-title">Product Lead, 결제 플랫폼</div>
+                <p>
+                  결제 온보딩 전환율을 올린 경험이 <mark>이 팀이 지금 푸는 문제와 같아요.</mark> 더 넓은 범위를 맡고 싶다는 방향과도 맞아요.
+                </p>
+                <p className="rec-trade">확인할 점: 팀이 작아서 직접 실무를 하는 비중이 높을 수 있어요.</p>
+              </div>
+              <div className="rec" aria-hidden="true">
+                <div className="rec-meta">AI 스타트업 · 서울</div>
+                <div className="rec-title">Senior Product Manager</div>
+              </div>
+            </div>
+          </div>
+        </main>
+      )}
+      <main className="split" style={showHero ? { display: 'none' } : undefined}>
         <section className="chat" aria-label="제임스와의 대화">
           <ul className="topics" aria-label="제임스가 파악한 주제">
             {TOPICS.map((t) => (
