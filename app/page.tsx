@@ -206,6 +206,26 @@ export default function Page() {
     if (el) el.scrollTop = el.scrollHeight;
   }, [s?.msgs.length, streaming, notice, recState]);
 
+  // 키보드가 올라오면 앱 높이를 실제로 보이는 영역에 맞추고, 마지막 질문이 입력창 바로 위에 보이게 합니다.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const root = document.documentElement;
+    const fit = () => {
+      root.style.setProperty('--vvh', `${Math.round(vv.height)}px`);
+      root.style.setProperty('--vvt', `${Math.round(vv.offsetTop)}px`);
+      const el = logRef.current;
+      if (el) requestAnimationFrame(() => (el.scrollTop = el.scrollHeight));
+    };
+    fit();
+    vv.addEventListener('resize', fit);
+    vv.addEventListener('scroll', fit);
+    return () => {
+      vv.removeEventListener('resize', fit);
+      vv.removeEventListener('scroll', fit);
+    };
+  }, []);
+
   const grow = () => {
     const el = inputRef.current;
     if (!el) return;
