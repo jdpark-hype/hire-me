@@ -113,7 +113,7 @@ ul.topics{display:flex;flex-wrap:wrap;gap:6px;padding:12px 20px;margin:0;border-
   .brand{min-width:0}
   .brand h1{font-size:20px}
   .ghost{padding:6px 10px;white-space:nowrap}
-  .log{padding:16px}
+  .log{padding:16px;font-size:17px}
   .msg{max-width:92%}
   .composer{padding:10px 16px 14px}
   .row textarea{font-size:16px;padding:11px 12px}
