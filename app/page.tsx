@@ -201,9 +201,26 @@ export default function Page() {
     } catch {}
   }, []);
 
-  useEffect(() => {
+  // 기본은 맨 아래로. 방금 추천이 붙었으면 그 묶음의 맨 위(자기소개, 첫 카드)부터 보이게 합니다.
+  const lastIsRecs = !!s?.msgs.length && !!s.msgs[s.msgs.length - 1].recs;
+  const lastIsRecsRef = useRef(false);
+  lastIsRecsRef.current = lastIsRecs && recState !== 'loading' && streaming === null;
+  function settle() {
     const el = logRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    if (lastIsRecsRef.current) {
+      const blocks = el.querySelectorAll<HTMLElement>('.recs:not(.loading)');
+      const last = blocks[blocks.length - 1];
+      if (last) {
+        el.scrollTop += last.getBoundingClientRect().top - el.getBoundingClientRect().top - 12;
+        return;
+      }
+    }
+    el.scrollTop = el.scrollHeight;
+  }
+  useEffect(() => {
+    settle();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s?.msgs.length, streaming, notice, recState]);
 
   // 키보드가 올라오면 앱 높이를 실제로 보이는 영역에 맞추고, 마지막 질문이 입력창 바로 위에 보이게 합니다.
@@ -214,8 +231,7 @@ export default function Page() {
     const fit = () => {
       root.style.setProperty('--vvh', `${Math.round(vv.height)}px`);
       root.style.setProperty('--vvt', `${Math.round(vv.offsetTop)}px`);
-      const el = logRef.current;
-      if (el) requestAnimationFrame(() => (el.scrollTop = el.scrollHeight));
+      requestAnimationFrame(settle);
     };
     fit();
     vv.addEventListener('resize', fit);
