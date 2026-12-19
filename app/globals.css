@@ -212,3 +212,6 @@ details.transcript pre{white-space:pre-wrap;font-family:var(--body);margin:8px 0
 .ask-save-btns{display:flex;gap:6px;flex:none}
 .ask-save button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 12px;font-size:13px;color:var(--ink)}
 .ask-save button:first-child{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+
+.examples .ex-toggle{justify-self:start;border:0;background:transparent;padding:2px 0;font-size:13px;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
+.examples .ex-toggle:hover{color:var(--ink);border:0}

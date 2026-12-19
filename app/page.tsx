@@ -152,6 +152,7 @@ export default function Page() {
   const [tipOpen, setTipOpen] = useState(false);
   const [recState, setRecState] = useState<'idle' | 'loading' | 'empty' | 'nopool' | 'error'>('idle');
   const [recErr, setRecErr] = useState('');
+  const [exOpen, setExOpen] = useState(false);
   const [loadLine, setLoadLine] = useState(0);
   useEffect(() => {
     if (recState !== 'loading') return;
@@ -233,6 +234,7 @@ export default function Page() {
     setInput('');
     const withUser: Saved = { ...cur, resumeStep: 'done', msgs: [...cur.msgs, { role: 'user', content: textIn, at: new Date().toISOString() }] };
     commit(withUser);
+    setExOpen(false);
     if (!cur.msgs.some((m) => m.role === 'user')) track('answer', cur.sid, cur.ref);
     setStreaming('');
     const rollback = (code?: string) => {
@@ -826,13 +828,17 @@ export default function Page() {
                 )}
                 {examples && (
                   <div className="examples">
-                    <span>{drafts.length ? '이력서를 바탕으로 만든 답변 초안이에요. 누르면 입력창에 들어가요. 내 말로 고쳐서 보내세요.' : '이 정도 길이면 충분해요. 누르면 입력창에 들어가고, 고쳐서 보낼 수 있어요.'}</span>
-                    {examples.map((ex) => (
+                    <button type="button" className="ex-toggle" aria-expanded={exOpen} onClick={() => setExOpen((v) => !v)}>
+                      {drafts.length ? '이력서로 만든 답변 초안 보기' : '답변 예시 보기'} <span aria-hidden="true">{exOpen ? '▴' : '▾'}</span>
+                    </button>
+                    {exOpen && <span>{drafts.length ? '이력서를 바탕으로 만든 답변 초안이에요. 누르면 입력창에 들어가요. 내 말로 고쳐서 보내세요.' : '이 정도 길이면 충분해요. 누르면 입력창에 들어가고, 고쳐서 보낼 수 있어요.'}</span>}
+                    {exOpen && examples.map((ex) => (
                       <button
                         key={ex}
                         type="button"
                         onClick={() => {
                           setInput(ex);
+                          setExOpen(false);
                           inputRef.current?.focus();
                         }}
                       >
