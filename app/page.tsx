@@ -472,8 +472,10 @@ export default function Page() {
     return false;
   }
   function reset() {
-    if (!s || busy || !arm('reset')) return;
+    if (!s || busy) return;
     commit(fresh(s));
+    setInput('');
+    setView('chat');
     setNotice('');
     setRecState('idle');
   }
@@ -588,7 +590,7 @@ export default function Page() {
           </button>
         )}
         <button type="button" className="ghost" onClick={reset}>
-          {armed === 'reset' ? '대화를 지울까요? 한 번 더 누르세요' : '처음부터 다시'}
+          처음부터 다시
         </button>
       </header>
 
