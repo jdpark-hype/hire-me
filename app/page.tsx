@@ -409,8 +409,8 @@ export default function Page() {
         return;
       }
       // 첫 화면에서 바로 올린 경우: 저장하지 않는 상태로 시작합니다.
-      if (!s.consent) track('start', s.sid, s.ref);
-      const next: Saved = { ...s, consent: s.consent ?? 'local', asked: s.asked ?? false, resume: data.text, resumeStep: 'done' };
+      track('start', s.sid, s.ref);
+      const next: Saved = { ...s, consent: s.consent ?? 'local', asked: s.asked ?? !!s.consent, resume: data.text, resumeStep: 'done' };
       commit(next);
       await send(pdfs[0] ? '이력서를 올렸어요.' : '프로필 캡처를 올렸어요.', next);
     } catch {
@@ -429,9 +429,10 @@ export default function Page() {
   // 시작할 때는 저장하지 않고, 첫 답변 뒤에 저장 여부를 한 번만 묻습니다.
   function start() {
     if (!s) return;
-    commit({ ...s, consent: 'local', consentAt: null, asked: false, resume: null, resumeStep: 'done' });
+    // 예전에 저장에 동의해 둔 경우는 그대로 두고, 처음이면 저장하지 않는 상태로 시작합니다.
+    commit({ ...s, consent: s.consent ?? 'local', consentAt: s.consent ? s.consentAt : null, asked: s.asked ?? !!s.consent, resume: null, resumeStep: 'done' });
     track('start', s.sid, s.ref);
-    setSaveState('local');
+    setSaveState(s.consent === 'save' ? 'ok' : 'local');
     setTimeout(() => inputRef.current?.focus(), 0);
   }
   function answerSave(yes: boolean) {
@@ -545,7 +546,7 @@ export default function Page() {
   const p = s?.profile || {};
   const covered = strList(p.covered).filter((k) => TOPICS.some((t) => t.k === k));
   const chosen = s?.consent === 'save' || s?.consent === 'local';
-  const needsResume = !!s && chosen && s.msgs.length === 0 && (s.resumeStep ?? 'ask') === 'ask';
+  const needsResume = false; // 이력서 올리기는 첫 화면에서 고릅니다
   const nextTopic = p.done === true ? null : TOPICS.find((t) => !covered.includes(t.k));
   // 이력서를 올렸으면 이력서로 만든 답변 초안을, 아니면 일반 예시를 보여줍니다.
   const drafts = s?.resume && p.done !== true ? strList(p.suggest, 2) : [];
@@ -561,7 +562,8 @@ export default function Page() {
         ? '지금은 서버에 저장되지 않고 있어요. 대화는 이 브라우저에만 남아요.'
         : '대화는 운영자에게 저장되지 않고 이 브라우저에만 남아요.';
 
-  const showHero = !!s && !chosen && s.msgs.length === 0;
+  // 아직 아무것도 시작하지 않았으면(예전에 동의해 둔 브라우저, '처음부터 다시' 직후 포함) 첫 화면을 보여줍니다.
+  const showHero = !!s && s.msgs.length === 0 && (s.resumeStep ?? 'ask') === 'ask';
 
   return (
     <div className="app" data-view={view}>
