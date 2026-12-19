@@ -228,4 +228,4 @@ details.transcript pre{white-space:pre-wrap;font-family:var(--body);margin:8px 0
 @media (min-width:861px){.hero-choices{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 
 /* 폰: 키보드가 올라와도 페이지 전체가 밀려 올라가지 않게 화면에 고정 */
-@media (max-width:860px){html,body{overflow:hidden;overscroll-behavior:none}.app{position:fixed;top:var(--vvt,0px);left:0;right:0}}
+@media (max-width:860px){html:has(.app),html:has(.app) body{overflow:hidden;overscroll-behavior:none}.app{position:fixed;top:var(--vvt,0px);left:0;right:0}}
