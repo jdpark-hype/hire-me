@@ -423,23 +423,33 @@ export default function Page() {
   function skipResume() {
     if (!s) return;
     commit({ ...s, resume: null, resumeStep: 'done' });
-    setTimeout(() => inputRef.current?.focus(), 0);
+    focusIfDesktop();
   }
 
   // 시작할 때는 저장하지 않고, 첫 답변 뒤에 저장 여부를 한 번만 묻습니다.
+  // 폰에서는 자동으로 입력창에 초점을 주지 않습니다(키보드가 올라와 질문을 가립니다).
+  function focusIfDesktop() {
+    try {
+      if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    } catch {
+      return;
+    }
+    setTimeout(() => inputRef.current?.focus(), 0);
+  }
+
   function start() {
     if (!s) return;
     // 예전에 저장에 동의해 둔 경우는 그대로 두고, 처음이면 저장하지 않는 상태로 시작합니다.
     commit({ ...s, consent: s.consent ?? 'local', consentAt: s.consent ? s.consentAt : null, asked: s.asked ?? !!s.consent, resume: null, resumeStep: 'done' });
     track('start', s.sid, s.ref);
     setSaveState(s.consent === 'save' ? 'ok' : 'local');
-    setTimeout(() => inputRef.current?.focus(), 0);
+    focusIfDesktop();
   }
   function answerSave(yes: boolean) {
     if (!s) return;
     commit({ ...s, asked: true, consent: yes ? 'save' : 'local', consentAt: yes ? new Date().toISOString() : null });
     setSaveState(yes ? 'ok' : 'local');
-    setTimeout(() => inputRef.current?.focus(), 0);
+    focusIfDesktop();
   }
 
   function choose(c: 'save' | 'local') {
@@ -447,7 +457,7 @@ export default function Page() {
     commit({ ...s, consent: c, consentAt: c === 'save' ? new Date().toISOString() : null, asked: true });
     track('start', s.sid, s.ref);
     setSaveState(c === 'save' ? 'ok' : 'local');
-    setTimeout(() => inputRef.current?.focus(), 0);
+    focusIfDesktop();
   }
 
   function arm(kind: 'reset' | 'wipe'): boolean {
