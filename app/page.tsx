@@ -408,7 +408,9 @@ export default function Page() {
         setNotice(ERRORS[data.error] || ERRORS.read_failed);
         return;
       }
-      const next: Saved = { ...s, resume: data.text, resumeStep: 'done' };
+      // 첫 화면에서 바로 올린 경우: 저장하지 않는 상태로 시작합니다.
+      if (!s.consent) track('start', s.sid, s.ref);
+      const next: Saved = { ...s, consent: s.consent ?? 'local', asked: s.asked ?? false, resume: data.text, resumeStep: 'done' };
       commit(next);
       await send(pdfs[0] ? '이력서를 올렸어요.' : '프로필 캡처를 올렸어요.', next);
     } catch {
@@ -427,9 +429,10 @@ export default function Page() {
   // 시작할 때는 저장하지 않고, 첫 답변 뒤에 저장 여부를 한 번만 묻습니다.
   function start() {
     if (!s) return;
-    commit({ ...s, consent: 'local', consentAt: null, asked: false });
+    commit({ ...s, consent: 'local', consentAt: null, asked: false, resume: null, resumeStep: 'done' });
     track('start', s.sid, s.ref);
     setSaveState('local');
+    setTimeout(() => inputRef.current?.focus(), 0);
   }
   function answerSave(yes: boolean) {
     if (!s) return;
@@ -581,20 +584,20 @@ export default function Page() {
         <main className="hero">
           <div className="hero-in">
             <div className="hero-copy">
-              <h2>3분 이야기하면 맞는 포지션을 골라 드려요</h2>
-              <p className="hero-lead">
-                이력서를 다듬을 필요 없어요. 질문 서너 개에 답하면 제임스가 회사 채용 페이지에 공개된 공고 중에서 맞는 자리를 이유와 함께 골라요.
-              </p>
-              <ol>
-                <li>대표 프로젝트와 원하는 다음 자리를 이야기해요</li>
-                <li>제임스가 한 장 프로필과 면접용 자기소개를 정리해요</li>
-                <li>맞는 포지션과 지원 전에 확인할 점을 받아요</li>
-              </ol>
-              <div className="hero-cta">
-                <button type="button" className="send" onClick={start}>시작하기</button>
+              <h2>3분이면 맞는 포지션을 골라 드려요</h2>
+              <div className="hero-choices">
+                <button type="button" className="hero-choice primary" disabled={uploading} onClick={() => fileRef.current?.click()}>
+                  <strong>{uploading ? '읽고 있어요…' : '이력서나 LinkedIn 캡처 올리기'}</strong>
+                  <span>PDF 한 개 또는 캡처 이미지 6장까지. 파일은 보관하지 않아요.</span>
+                </button>
+                <button type="button" className="hero-choice" disabled={uploading} onClick={start}>
+                  <strong>제임스와 대화하며 포지션 찾기</strong>
+                  <span>올릴 게 없어도 돼요. 질문 서너 개에 답하면 돼요.</span>
+                </button>
               </div>
+              {notice && <div className="notice" role="status">{notice}</div>}
               <p className="hero-fine">
-                가입 없이 바로 시작해요. 대화는 동의하기 전까지 저장하지 않아요. 답변을 만들기 위해 대화가 AI 모델 제공사(Anthropic)로 전달돼요.{' '}
+                대화는 동의하기 전까지 저장하지 않아요. 답변을 만들기 위해 내용이 AI 모델 제공사(Anthropic)로 전달돼요.{' '}
                 <Link href="/privacy">개인정보 처리 안내</Link>
               </p>
             </div>

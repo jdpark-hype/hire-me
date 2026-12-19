@@ -215,3 +215,14 @@ details.transcript pre{white-space:pre-wrap;font-family:var(--body);margin:8px 0
 
 .examples .ex-toggle{justify-self:start;border:0;background:transparent;padding:2px 0;font-size:13px;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
 .examples .ex-toggle:hover{color:var(--ink);border:0}
+
+.hero-choices{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);margin-top:6px}
+.hero-choice{display:grid;gap:4px;text-align:left;padding:20px 22px;border-radius:16px;border:1px solid var(--line);background:var(--surface);color:var(--ink);min-width:0}
+.hero-choice strong{font-size:18px;font-weight:700;letter-spacing:-.01em}
+.hero-choice span{font-size:13px;color:var(--muted)}
+.hero-choice.primary{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.hero-choice.primary span{color:inherit;opacity:.7}
+.hero-choice:not(:disabled):hover{border-color:var(--ink);box-shadow:var(--shadow)}
+.hero-choice:disabled{opacity:.6;cursor:default}
+.hero .notice{align-self:auto;text-align:left;max-width:none}
+@media (min-width:861px){.hero-choices{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
