@@ -12,6 +12,7 @@ type Saved = {
   startedAt: string;
   consent: Consent;
   consentAt: string | null;
+  asked?: boolean;
   msgs: Msg[];
   profile: Profile | null;
   savedSids: string[];
@@ -61,6 +62,21 @@ function track(name: 'start' | 'answer' | 'recs' | 'novel', sid: string, ref?: s
   } catch {}
 }
 
+/** 캡처 이미지를 긴 변 1600px JPEG로 줄입니다(전송 용량을 줄이기 위해). */
+async function shrink(file: File): Promise<Blob> {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * scale);
+  c.height = Math.round(bmp.height * scale);
+  const ctx = c.getContext('2d');
+  if (!ctx) throw new Error('canvas');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(bmp, 0, 0, c.width, c.height);
+  return await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('blob'))), 'image/jpeg', 0.82));
+}
+
 const DISLIKE_REASONS = ['회사 규모·단계가 안 맞아요', '업종·도메인이 안 맞아요', '직무가 달라요', '레벨·연차가 안 맞아요', '근무지·근무 형태가 안 맞아요', '회사 자체가 끌리지 않아요'];
 type SaveState = 'ok' | 'local' | 'fail';
 
@@ -79,8 +95,8 @@ const ERRORS: Record<string, string> = {
   too_long: '대화가 너무 길어졌어요. 처음부터 다시를 눌러 새로 시작해 주세요.',
   forbidden: '이 대화는 다른 브라우저에서 시작된 기록이에요. 처음부터 다시를 눌러 주세요.',
   not_configured: '서버 설정이 끝나지 않았어요. 운영자에게 알려 주세요.',
-  too_big: '파일이 3MB를 넘어요. 더 작은 PDF로 올리거나 이력서 없이 시작해 주세요.',
-  not_pdf: 'PDF 파일만 읽을 수 있어요. PDF로 저장해서 다시 올려 주세요.',
+  too_big: '파일이 너무 커요. PDF는 4MB 이하, 이미지는 6장까지 올릴 수 있어요.',
+  not_pdf: 'PDF 한 개 또는 이미지(캡처)만 읽을 수 있어요.',
   not_resume: '이력서로 보이지 않는 파일이에요. 다른 파일을 올리거나 이력서 없이 시작해 주세요.',
   read_failed: '이력서를 읽지 못했어요. 다시 올리거나 이력서 없이 시작해 주세요.',
 };
@@ -371,14 +387,19 @@ export default function Page() {
     }
   }
 
-  async function uploadResume(file: File | undefined) {
-    if (!s || !file || uploading) return;
+  async function uploadResume(list: FileList | null | undefined) {
+    const files = list ? Array.from(list) : [];
+    if (!s || !files.length || uploading) return;
     setNotice('');
-    if (file.size > 3 * 1024 * 1024) return setNotice(ERRORS.too_big);
+    const pdfs = files.filter((f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
+    const imgs = files.filter((f) => f.type.startsWith('image/'));
+    if ((pdfs.length && (pdfs.length > 1 || imgs.length)) || (!pdfs.length && !imgs.length)) return setNotice(ERRORS.not_pdf);
+    if (imgs.length > 6 || (pdfs[0] && pdfs[0].size > 4 * 1024 * 1024)) return setNotice(ERRORS.too_big);
     setUploading(true);
     try {
       const form = new FormData();
-      form.append('file', file);
+      if (pdfs[0]) form.append('file', pdfs[0]);
+      else for (const [i, f] of imgs.entries()) form.append('file', await shrink(f), `capture-${i + 1}.jpg`);
       const res = await fetch('/api/resume', { method: 'POST', body: form });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || typeof data.text !== 'string') {
@@ -387,7 +408,7 @@ export default function Page() {
       }
       const next: Saved = { ...s, resume: data.text, resumeStep: 'done' };
       commit(next);
-      await send('이력서를 올렸어요.', next);
+      await send(pdfs[0] ? '이력서를 올렸어요.' : '프로필 캡처를 올렸어요.', next);
     } catch {
       setNotice(ERRORS.read_failed);
     } finally {
@@ -401,9 +422,23 @@ export default function Page() {
     setTimeout(() => inputRef.current?.focus(), 0);
   }
 
+  // 시작할 때는 저장하지 않고, 첫 답변 뒤에 저장 여부를 한 번만 묻습니다.
+  function start() {
+    if (!s) return;
+    commit({ ...s, consent: 'local', consentAt: null, asked: false });
+    track('start', s.sid, s.ref);
+    setSaveState('local');
+  }
+  function answerSave(yes: boolean) {
+    if (!s) return;
+    commit({ ...s, asked: true, consent: yes ? 'save' : 'local', consentAt: yes ? new Date().toISOString() : null });
+    setSaveState(yes ? 'ok' : 'local');
+    setTimeout(() => inputRef.current?.focus(), 0);
+  }
+
   function choose(c: 'save' | 'local') {
     if (!s) return;
-    commit({ ...s, consent: c, consentAt: c === 'save' ? new Date().toISOString() : null });
+    commit({ ...s, consent: c, consentAt: c === 'save' ? new Date().toISOString() : null, asked: true });
     track('start', s.sid, s.ref);
     setSaveState(c === 'save' ? 'ok' : 'local');
     setTimeout(() => inputRef.current?.focus(), 0);
@@ -554,30 +589,12 @@ export default function Page() {
                 <li>맞는 포지션과 지원 전에 확인할 점을 받아요</li>
               </ol>
               <div className="hero-cta">
-                <button type="button" className="send" onClick={() => choose('save')}>동의하고 시작</button>
-                <button type="button" className="ghost" onClick={() => choose('local')}>저장하지 않고 써보기</button>
+                <button type="button" className="send" onClick={start}>시작하기</button>
               </div>
               <p className="hero-fine">
-                저장에 동의하면 대화 내용과 정리된 프로필이 운영자에게 저장되고, 서비스 개선과 분석에 쓰여요. 이름이나 연락처는 받지 않아요. 이력서를
-                올리면 파일은 저장하지 않고 이름과 연락처를 뺀 경력 요약만 남겨요. 주민등록번호, 연락처, 계좌 같은 정보는 적지 말아 주세요. 저장한 기록은
-                내 기록 삭제로 언제든 지울 수 있어요. 어느 쪽을 고르든 답변을 만들기 위해 대화가 AI 모델 제공사(Anthropic)로 전달돼요. 자세한 내용은{' '}
-                <Link href="/privacy">개인정보 처리 안내</Link>에 있어요.
+                가입 없이 바로 시작해요. 대화는 동의하기 전까지 저장하지 않아요. 답변을 만들기 위해 대화가 AI 모델 제공사(Anthropic)로 전달돼요.{' '}
+                <Link href="/privacy">개인정보 처리 안내</Link>
               </p>
-            </div>
-            <div className="hero-sample" aria-label="추천 예시">
-              <span>이렇게 추천해요 (예시)</span>
-              <div className="rec">
-                <div className="rec-meta">핀테크 스케일업 · 서울 · 정규직</div>
-                <div className="rec-title">Product Lead, 결제 플랫폼</div>
-                <p>
-                  결제 온보딩 전환율을 올린 경험이 <mark>이 팀이 지금 푸는 문제와 같아요.</mark> 더 넓은 범위를 맡고 싶다는 방향과도 맞아요.
-                </p>
-                <p className="rec-trade">확인할 점: 팀이 작아서 직접 실무를 하는 비중이 높을 수 있어요.</p>
-              </div>
-              <div className="rec" aria-hidden="true">
-                <div className="rec-meta">AI 스타트업 · 서울</div>
-                <div className="rec-title">Senior Product Manager</div>
-              </div>
             </div>
           </div>
         </main>
@@ -757,47 +774,43 @@ export default function Page() {
             {needsResume && (
               <div className="consent">
                 <strong>이력서가 있으면 올려 주세요</strong>
-                <p className="tip-anchor">
-                  제임스가 먼저 읽고, 이력서에 없는 것만 물어봐요. PDF 3MB 이하, 파일은 보관하지 않아요. 이력서 대신 LinkedIn
-                  프로필도 가능해요.{' '}
-                  <span className="tipwrap">
-                    <button
-                      type="button"
-                      className="tip-btn"
-                      aria-label="LinkedIn 프로필을 PDF로 저장하는 방법"
-                      aria-expanded={tipOpen}
-                      onClick={() => setTipOpen((v) => !v)}
-                      onBlur={() => setTipOpen(false)}
-                    >
-                      ?
-                    </button>
-                    <span className={'tip' + (tipOpen ? ' open' : '')} role="tooltip">
-                      <b>LinkedIn 프로필을 PDF로 저장하기</b>
-                      PC에서 LinkedIn 내 프로필을 열고, 이름 아래의 더 보기를 눌러 PDF로 저장을 고르세요. 내려받은 파일을
-                      여기에 올리면 돼요.
-                    </span>
-                  </span>
+                <p>
+                  제임스가 먼저 읽고, 거기에 없는 것만 물어봐요. PDF 이력서도 되고, LinkedIn 프로필 화면을 캡처한 이미지(최대 6장)도 돼요. 파일은
+                  보관하지 않아요.
                 </p>
                 <div className="consent-btns">
                   <input
                     ref={fileRef}
                     id="resume-file"
                     type="file"
-                    accept="application/pdf,.pdf"
+                    accept="application/pdf,.pdf,image/*"
+                    multiple
                     hidden
-                    onChange={(e) => uploadResume(e.target.files?.[0])}
+                    onChange={(e) => uploadResume(e.target.files)}
                   />
                   <button type="button" className="send" disabled={uploading || busy} onClick={() => fileRef.current?.click()}>
-                    {uploading ? '이력서를 읽고 있어요…' : '이력서 올리기'}
+                    {uploading ? '읽고 있어요…' : '이력서·캡처 올리기'}
                   </button>
                   <button type="button" className="ghost" disabled={uploading || busy} onClick={skipResume}>
-                    이력서 없이 시작
+                    없이 시작
                   </button>
                 </div>
               </div>
             )}
             {chosen && !needsResume && (
               <>
+                {s?.consent === 'local' && s.asked === false && s.msgs.some((m) => m.role === 'user') && !busy && (
+                  <div className="ask-save">
+                    <span>
+                      이 대화를 저장해 서비스 개선에 써도 될까요? 이름과 연락처는 받지 않고, 언제든 지울 수 있어요.{' '}
+                      <Link href="/privacy">자세히</Link>
+                    </span>
+                    <span className="ask-save-btns">
+                      <button type="button" onClick={() => answerSave(true)}>좋아요</button>
+                      <button type="button" onClick={() => answerSave(false)}>저장 안 함</button>
+                    </span>
+                  </div>
+                )}
                 {canRecommend && p.done !== true && !hasRecs && recState !== 'loading' && (
                   <button
                     type="button"

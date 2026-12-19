@@ -201,13 +201,14 @@ details.transcript pre{white-space:pre-wrap;font-family:var(--body);margin:8px 0
 .hero-cta .send{height:52px;padding:0 26px;font-size:16px;border-radius:14px}
 .hero-cta .ghost{height:52px;padding:0 18px;font-size:15px;border-radius:14px;color:var(--ink)}
 .hero-fine{font-size:12px;color:var(--muted);margin:0;max-width:60em}
-.hero-sample{align-self:center;min-width:0;display:grid;gap:10px}
-.hero-sample>span{font-size:12px;color:var(--muted)}
-.hero-sample .rec{box-shadow:var(--shadow);padding:22px 24px;gap:8px;border-radius:18px}
-.hero-sample .rec-title{font-size:20px}
-.hero-sample mark{background:linear-gradient(transparent 55%,var(--mark) 55%);color:inherit}
-.hero-sample .rec+.rec{opacity:.55;transform:scale(.96);transform-origin:top center;margin-top:-4px;box-shadow:none}
 @media (min-width:861px){
-  .hero-in{grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:64px;padding:clamp(48px,9vh,110px) 40px 64px;align-items:center}
+  .hero-in{max-width:860px;padding:clamp(56px,13vh,150px) 40px 64px}
   .hero-copy{gap:26px}
 }
+
+/* 첫 답변 뒤 저장 여부 묻기 */
+.ask-save{display:flex;gap:10px 14px;flex-wrap:wrap;align-items:center;justify-content:space-between;font-size:13px;color:var(--muted);background:var(--accent-soft);border-radius:12px;padding:10px 14px;min-width:0}
+.ask-save>span:first-child{flex:1 1 240px;min-width:0}
+.ask-save-btns{display:flex;gap:6px;flex:none}
+.ask-save button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 12px;font-size:13px;color:var(--ink)}
+.ask-save button:first-child{background:var(--ink);color:var(--surface);border-color:var(--ink)}
