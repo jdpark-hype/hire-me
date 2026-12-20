@@ -638,7 +638,7 @@ export default function Page() {
               <div className="hero-choices">
                 <button type="button" className="hero-choice primary" disabled={uploading} onClick={() => fileRef.current?.click()}>
                   <strong>{uploading ? '읽고 있어요…' : '이력서나 LinkedIn 프로필 올리기'}</strong>
-                  <span>PDF 한 개 또는 화면 캡처 6장까지. 부족한 것만 한두 가지 여쭤볼게요. 파일은 보관하지 않아요.</span>
+                  <span>PDF 한 개 또는 화면 캡처 6장까지. 부족한 것만 몇 가지 여쭤볼게요. 파일은 보관하지 않아요.</span>
                 </button>
               </div>
               {notice && <div className="notice" role="status">{notice}</div>}
