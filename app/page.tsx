@@ -618,7 +618,7 @@ export default function Page() {
       <header className="top">
         <div className="brand">
           <h1>제임스</h1>
-          <span>3분 대화로 찾는 다음 포지션</span>
+          <span>이력서로 찾는 다음 포지션</span>
         </div>
         {s?.consent === 'save' && (
           <button type="button" className="ghost" onClick={wipe}>
@@ -634,15 +634,11 @@ export default function Page() {
         <main className="hero">
           <div className="hero-in">
             <div className="hero-copy">
-              <h2>3분이면 맞는 포지션을 골라 드려요</h2>
+              <h2>이력서만 올리면 맞는 포지션을 골라 드려요</h2>
               <div className="hero-choices">
                 <button type="button" className="hero-choice primary" disabled={uploading} onClick={() => fileRef.current?.click()}>
-                  <strong>{uploading ? '읽고 있어요…' : '이력서나 LinkedIn 캡처 올리기'}</strong>
-                  <span>PDF 한 개 또는 캡처 이미지 6장까지. 파일은 보관하지 않아요.</span>
-                </button>
-                <button type="button" className="hero-choice" disabled={uploading} onClick={start}>
-                  <strong>제임스와 대화하며 포지션 찾기</strong>
-                  <span>올릴 게 없어도 돼요. 질문 서너 개에 답하면 돼요.</span>
+                  <strong>{uploading ? '읽고 있어요…' : '이력서나 LinkedIn 프로필 올리기'}</strong>
+                  <span>PDF 한 개 또는 화면 캡처 6장까지. 부족한 것만 한두 가지 여쭤볼게요. 파일은 보관하지 않아요.</span>
                 </button>
               </div>
               {notice && <div className="notice" role="status">{notice}</div>}

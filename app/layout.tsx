@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: '제임스 · 3분 대화로 찾는 다음 포지션',
-  description: '3분 대화로 나에게 맞는 포지션을 골라 주는 AI 커리어 에이전트',
+  title: '제임스 · 이력서로 찾는 다음 포지션',
+  description: '이력서나 LinkedIn 프로필을 올리면 맞는 포지션을 골라 주는 AI 커리어 에이전트',
 };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1 };
 
