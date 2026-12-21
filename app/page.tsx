@@ -636,6 +636,18 @@ export default function Page() {
             <div className="hero-copy">
               <h2>이력서만 올리면 맞는 포지션을 골라 드려요</h2>
               <div className="hero-choices">
+                <input
+                  ref={fileRef}
+                  id="resume-file"
+                  type="file"
+                  accept="application/pdf,.pdf,image/*"
+                  multiple
+                  hidden
+                  onChange={(e) => {
+                    uploadResume(e.target.files);
+                    e.target.value = '';
+                  }}
+                />
                 <button type="button" className="hero-choice primary" disabled={uploading} onClick={() => fileRef.current?.click()}>
                   <strong>{uploading ? '읽고 있어요…' : '이력서나 LinkedIn 프로필 올리기'}</strong>
                   <span>PDF 한 개 또는 화면 캡처 6장까지. 부족한 것만 몇 가지 여쭤볼게요. 파일은 보관하지 않아요.</span>
@@ -830,15 +842,6 @@ export default function Page() {
                   보관하지 않아요.
                 </p>
                 <div className="consent-btns">
-                  <input
-                    ref={fileRef}
-                    id="resume-file"
-                    type="file"
-                    accept="application/pdf,.pdf,image/*"
-                    multiple
-                    hidden
-                    onChange={(e) => uploadResume(e.target.files)}
-                  />
                   <button type="button" className="send" disabled={uploading || busy} onClick={() => fileRef.current?.click()}>
                     {uploading ? '읽고 있어요…' : '이력서·캡처 올리기'}
                   </button>
