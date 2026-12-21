@@ -805,7 +805,7 @@ export default function Page() {
             )}
             {recState === 'nopool' && <span className="rec-note">추천할 공고를 아직 모으는 중이에요. 조금 뒤에 다시 눌러 주세요.</span>}
             {recState === 'error' && <span className="rec-note">포지션을 불러오지 못했어요. 다시 눌러 주세요.{recErr ? ` (${recErr})` : ''}</span>}
-            {canRecommend && recState !== 'loading' && streaming === null && (
+            {canRecommend && (hasRecs || p.done === true) && recState !== 'loading' && streaming === null && (
               <button type="button" className="ghost rec-btn" onClick={() => recommend()}>
                 {hasRecs ? '다른 포지션 다시 추천받기' : '지금까지 이야기로 포지션 추천받기'}
               </button>
